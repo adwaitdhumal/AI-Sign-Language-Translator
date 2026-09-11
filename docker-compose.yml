@@ -1,0 +1,7 @@
+# Placeholder only - wired up in Stage 6 (Production Release).
+#
+# Stage 1 does not create backend/frontend Dockerfiles, so this file
+# intentionally defines no services yet. Adding a docker-compose.yml
+# that referenced nonexistent Dockerfiles would be misleading; this
+# stub exists only to reserve the file's place in the repository
+# structure that was approved for Stage 1.

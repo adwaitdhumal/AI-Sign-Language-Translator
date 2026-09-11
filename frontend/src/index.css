@@ -1,0 +1,19 @@
+/* Tailwind v4 CSS-first entry point. No tailwind.config.js/ts exists in
+   this project - theme tokens are declared here via @theme and consumed
+   as Tailwind utilities (e.g. bg-background, text-foreground). */
+@import "tailwindcss";
+@import "./shared/design-system/tokens.css";
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    background-color: var(--color-background);
+    color: var(--color-foreground);
+    font-family: var(--font-sans);
+  }
+}
