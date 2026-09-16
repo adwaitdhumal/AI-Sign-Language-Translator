@@ -52,3 +52,39 @@ class OverlappingSegmentsError(InvalidSegmentBoundaryError):
 
 class FeatureDimensionMismatchError(TemporalValidationError):
     """Raised when a feature vector's dimension does not match its schema specification."""
+
+
+class TemporalWindowError(TemporalValidationError):
+    """Base exception for temporal window construction or validation errors."""
+
+
+class InvalidWindowSizeError(TemporalWindowError):
+    """Raised when window_size W is non-positive or exceeds sequence length when required."""
+
+
+class InvalidStrideError(TemporalWindowError):
+    """Raised when window stride S is non-positive."""
+
+
+class CrossSequenceWindowError(TemporalWindowError):
+    """Raised when a window contains frames from multiple sequences, signers, or sessions."""
+
+
+class TemporalDiscontinuityError(TemporalWindowError):
+    """Raised when a window spans a temporal gap exceeding the maximum permitted threshold."""
+
+
+class WindowMissingHandPolicyError(TemporalWindowError):
+    """Raised when a window violates the configured missing-hand policy."""
+
+
+class ForbiddenBoundaryCrossingError(TemporalWindowError):
+    """Raised when a window crosses a disallowed segment or event boundary."""
+
+
+class IncompleteWindowError(TemporalWindowError):
+    """Raised when an incomplete trailing window (< W) is encountered under a strict policy."""
+
+
+class MissingFeatureVectorError(TemporalWindowError):
+    """Raised when feature matrix extraction is attempted on a window containing missing vectors."""
