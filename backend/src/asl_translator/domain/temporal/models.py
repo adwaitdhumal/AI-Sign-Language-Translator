@@ -430,3 +430,5 @@ class TemporalSignPrediction:
     end_timestamp_ns: int
     temporal_span_ms: float
     feature_schema_version: str | None = None
+    confidence: float | None = None
+    probabilities: dict[str, float] | None = None
