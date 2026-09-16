@@ -88,3 +88,27 @@ class IncompleteWindowError(TemporalWindowError):
 
 class MissingFeatureVectorError(TemporalWindowError):
     """Raised when feature matrix extraction is attempted on a window containing missing vectors."""
+
+
+class TemporalRepresentationError(TemporalDomainError):
+    """Base exception for temporal representation transformation errors."""
+
+
+class IncompatibleRepresentationError(TemporalRepresentationError):
+    """Raised when a window's schema or data format cannot be consumed by the representation."""
+
+
+class UnresolvedMissingHandError(TemporalRepresentationError):
+    """Raised when a window contains missing-hand frames without a valid representation."""
+
+
+class MalformedFeatureDimensionError(TemporalRepresentationError):
+    """Raised when an extracted temporal representation vector has unexpected dimensions."""
+
+
+class TemporalModelError(TemporalDomainError):
+    """Base exception for temporal sequence model errors."""
+
+
+class TemporalInferenceError(TemporalModelError):
+    """Raised when temporal model inference or evaluation fails."""

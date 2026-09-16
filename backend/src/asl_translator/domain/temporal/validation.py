@@ -30,6 +30,7 @@ from asl_translator.domain.temporal.models import (
     MissingHandPolicy,
     SignerSplitDefinition,
     TemporalFrameInput,
+    TemporalModelInput,
     TemporalSegment,
     TemporalSequence,
     TemporalSequenceMetadata,
@@ -86,12 +87,6 @@ def validate_temporal_frame(frame: TemporalFrameInput) -> None:
         )
 
     # Feature representation contract:
-    if frame.feature_vector is not None and (
-        not frame.feature_schema_version or not frame.feature_schema_version.strip()
-    ):
-        raise TemporalValidationError(
-            "feature_schema_version must be non-empty when feature_vector is provided"
-        )
     if frame.feature_vector is not None:
         if not frame.feature_schema_version or not frame.feature_schema_version.strip():
             raise TemporalValidationError(
@@ -468,9 +463,73 @@ def validate_temporal_window(
             f"actual count ({missing_hands}) in window '{meta.window_id}'"
         )
 
-    if missing_hands > cfg.max_missing_hands:
     if cfg.missing_hand_policy != MissingHandPolicy.ALLOW and missing_hands > cfg.max_missing_hands:
         raise WindowMissingHandPolicyError(
             f"Window '{meta.window_id}' has {missing_hands} missing-hand frames, exceeding "
             f"configured maximum of {cfg.max_missing_hands}"
+        )
+
+
+def validate_temporal_model_input(
+    model_input: TemporalModelInput,
+    split_def: SignerSplitDefinition | None = None,
+) -> None:
+    """Validate model-ingress temporal tensor shape, density, and metadata integrity.
+
+    Raises:
+        SignerSequestrationError: If model_input belongs to a sealed signer.
+        InvalidWindowSizeError: If window_size W <= 0 or row count != W.
+        FeatureDimensionMismatchError: If feature_dimension D <= 0 or any row length != D.
+        TemporalValidationError: If metadata attributes or timestamps are invalid.
+    """
+    active_split = split_def if split_def is not None else SignerSplitDefinition()
+    if active_split.is_signer_sealed(model_input.signer_id):
+        raise SignerSequestrationError(
+            f"Temporal model input for window '{model_input.window_id}' belongs to sealed "
+            f"signer '{model_input.signer_id}'. Model evaluation on sealed signers is prohibited."
+        )
+
+    if not model_input.window_id.strip():
+        raise TemporalValidationError("model_input.window_id cannot be empty")
+    if not model_input.signer_id.strip():
+        raise TemporalValidationError("model_input.signer_id cannot be empty")
+    if not model_input.session_id.strip():
+        raise TemporalValidationError("model_input.session_id cannot be empty")
+    if not model_input.sequence_id.strip():
+        raise TemporalValidationError("model_input.sequence_id cannot be empty")
+    if not model_input.representation_name.strip():
+        raise TemporalValidationError("model_input.representation_name cannot be empty")
+
+    if model_input.window_size <= 0:
+        raise InvalidWindowSizeError(
+            f"model_input.window_size W must be strictly positive, got {model_input.window_size}"
+        )
+    if model_input.feature_dimension <= 0:
+        raise FeatureDimensionMismatchError(
+            f"model_input.feature_dimension D must be strictly positive, "
+            f"got {model_input.feature_dimension}"
+        )
+
+    if len(model_input.features) != model_input.window_size:
+        raise InvalidWindowSizeError(
+            f"Features tensor row count ({len(model_input.features)}) does not match "
+            f"window_size ({model_input.window_size}) in window '{model_input.window_id}'"
+        )
+
+    for idx, row in enumerate(model_input.features):
+        if len(row) != model_input.feature_dimension:
+            raise FeatureDimensionMismatchError(
+                f"Row at index {idx} has length {len(row)}, expected feature_dimension "
+                f"{model_input.feature_dimension} in window '{model_input.window_id}'"
+            )
+
+    if model_input.start_frame > model_input.end_frame:
+        raise TemporalValidationError(
+            f"start_frame ({model_input.start_frame}) cannot exceed "
+            f"end_frame ({model_input.end_frame})"
+        )
+    if model_input.start_timestamp_ns > model_input.end_timestamp_ns:
+        raise TemporalValidationError(
+            f"start_timestamp_ns ({model_input.start_timestamp_ns}) cannot exceed "
+            f"end_timestamp_ns ({model_input.end_timestamp_ns})"
         )

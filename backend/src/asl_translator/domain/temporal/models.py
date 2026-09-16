@@ -166,14 +166,14 @@ class SignerSplitDefinition:
     designated signers (e.g. Signer D).
     """
 
-    train_signers: frozenset[str]
-    val_signers: frozenset[str]
-    test_signers: frozenset[str]
+    train_signers: frozenset[str] = frozenset()
+    val_signers: frozenset[str] = frozenset()
+    test_signers: frozenset[str] = frozenset()
     sealed_signers: frozenset[str] = frozenset({"D"})
 
     def is_signer_sealed(self, signer_id: str) -> bool:
         """Check whether a given signer is permanently sequestered/sealed."""
-        return signer_id in self.sealed_signers
+        return signer_id in self.sealed_signers or signer_id.strip() in self.sealed_signers
 
     def get_partition_for_signer(self, signer_id: str) -> SignerPartition | None:
         """Determine which partition a signer belongs to, or None if unassigned."""
@@ -188,6 +188,7 @@ class SignerSplitDefinition:
 
 class MissingHandPolicy(Enum):
     """Policy governing handling of frames where hand detection was lost."""
+
     """Policy governing handling of frames where hand detection was lost.
 
     - SKIP_WINDOW: Drops windows containing more than max_missing_hands missing-hand frames.
@@ -325,7 +326,6 @@ class TemporalWindow:
 
         Args:
             pad_missing: If True, frames lacking feature vectors are padded with pad_value.
-                If False, frames with missing feature vectors raise MissingFeatureVectorError.
                 If False (default), frames with missing feature vectors raise
                 MissingFeatureVectorError. Silent fabrication of synthetic feature vectors is
                 strictly prohibited; callers must explicitly request padding if required.
@@ -353,3 +353,80 @@ class TemporalWindow:
                     f"has no feature vector"
                 )
         return tuple(matrix)
+
+
+@dataclass(frozen=True, slots=True)
+class TemporalModelInput:
+    """Standardized, model-ready temporal sequence tensor and metadata.
+
+    Attributes:
+        features: Dense immutable tuple of W tuples of length D representing [W, D].
+        window_id: Deterministic window identifier inherited from TemporalWindow.
+        signer_id: Signer identifier for partition isolation.
+        session_id: Recording session identifier.
+        sequence_id: Source continuous sequence identifier.
+        start_frame: Initial frame index of the window.
+        end_frame: Terminal frame index of the window.
+        start_timestamp_ns: Initial capture timestamp in nanoseconds.
+        end_timestamp_ns: Terminal capture timestamp in nanoseconds.
+        window_size: Number of temporal steps W.
+        feature_dimension: Dimension of feature vector at each step D.
+        representation_name: Identifier of representation (e.g. 'feature_vector_v4',
+            'raw_landmarks').
+        feature_schema_version: Schema version string (e.g. '4.0.0') or None for raw landmarks.
+    """
+
+    features: tuple[tuple[float, ...], ...]
+    window_id: str
+    signer_id: str
+    session_id: str
+    sequence_id: str
+    start_frame: int
+    end_frame: int
+    start_timestamp_ns: int
+    end_timestamp_ns: int
+    window_size: int
+    feature_dimension: int
+    representation_name: str
+    feature_schema_version: str | None = None
+
+    @property
+    def shape(self) -> tuple[int, int]:
+        """Tensor shape [W, D]."""
+        return (self.window_size, self.feature_dimension)
+
+    @property
+    def duration_ms(self) -> float:
+        """Physical continuous duration in milliseconds."""
+        return max(0.0, (self.end_timestamp_ns - self.start_timestamp_ns) / 1_000_000.0)
+
+
+@dataclass(frozen=True, slots=True)
+class TemporalSignPrediction:
+    """Minimal typed result emitted by a temporal model interface.
+
+    Attributes:
+        predicted_label: Predicted sign or character label (e.g. 'A', 'B').
+        window_id: Identifier of the source TemporalWindow / TemporalModelInput.
+        signer_id: Signer identifier.
+        session_id: Session identifier.
+        sequence_id: Sequence identifier.
+        start_frame: Initial frame index of evaluated window.
+        end_frame: Terminal frame index of evaluated window.
+        start_timestamp_ns: Initial timestamp in nanoseconds.
+        end_timestamp_ns: Terminal timestamp in nanoseconds.
+        temporal_span_ms: Continuous physical duration spanned by evaluated window.
+        feature_schema_version: Feature schema version of model input, if applicable.
+    """
+
+    predicted_label: str
+    window_id: str
+    signer_id: str
+    session_id: str
+    sequence_id: str
+    start_frame: int
+    end_frame: int
+    start_timestamp_ns: int
+    end_timestamp_ns: int
+    temporal_span_ms: float
+    feature_schema_version: str | None = None
