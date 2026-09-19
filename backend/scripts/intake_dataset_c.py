@@ -17,6 +17,8 @@ GOVERNANCE MANDATE:
 from __future__ import annotations
 
 import argparse
+from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import datetime, UTC
 import hashlib
 import json
@@ -35,12 +37,17 @@ if _backend_src.exists() and str(_backend_src) not in sys.path:
 import cv2  # noqa: E402
 
 from asl_translator.domain.temporal.errors import SignerSequestrationError  # noqa: E402
+from asl_translator.infrastructure.vision.mediapipe_hand_landmarker import (  # noqa: E402
+    MediaPipeHandLandmarkerAdapter,
+    MediaPipeHandLandmarkerConfig,
+)
 
 SIGNER_ID_PATTERN = re.compile(r"^C-S\d{3}$")
 SESSION_ID_PATTERN = re.compile(r"^SES\d{2}$")
 CLIP_ID_PATTERN = re.compile(r"^C-S\d{3}-SES\d{2}-CLIP\d{3}$")
 
 DEFAULT_DATASET_ROOT = Path("data/dataset_c")
+DEFAULT_LANDMARKER_MODEL_PATH = _script_dir.parent / "models" / "hand_landmarker.task"
 
 APPROVED_CATEGORIES: tuple[str, ...] = (
     "continuous_words",
@@ -324,6 +331,218 @@ def record_camera_clip(
     return output_path
 
 
+@dataclass(frozen=True)
+class FramingPreflightResult:
+    """Outcome of interactive/automated camera framing and hand-detection preflight."""
+
+    camera_opened: bool
+    actual_width: int
+    actual_height: int
+    actual_fps: float
+    frames_sampled: int
+    hands_detected_count: int
+    hand_detected: bool
+    mean_confidence: float
+    operator_confirmed: bool
+    ready: bool
+    status_message: str
+
+
+def probe_camera_device(
+    camera_id: int,
+    target_width: int = 1280,
+    target_height: int = 720,
+    target_fps: float = 30.0,
+) -> tuple[bool, int, int, float, cv2.VideoCapture | None]:
+    """Attempt to open camera device, configure resolution, and verify frame acquisition."""
+    cap = cv2.VideoCapture(camera_id)
+    if not cap.isOpened():
+        return False, 0, 0, 0.0, None
+
+    cap.set(cv2.CAP_PROP_FRAME_WIDTH, target_width)
+    cap.set(cv2.CAP_PROP_FRAME_HEIGHT, target_height)
+    cap.set(cv2.CAP_PROP_FPS, target_fps)
+
+    actual_w = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
+    actual_h = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
+    actual_fps = float(cap.get(cv2.CAP_PROP_FPS)) or target_fps
+
+    ret, frame = cap.read()
+    if not ret or frame is None:
+        cap.release()
+        return False, actual_w, actual_h, actual_fps, None
+
+    return True, actual_w, actual_h, actual_fps, cap
+
+
+def sample_framing_detector(
+    cap: Any,
+    num_samples: int = 5,
+    landmarker_adapter: Any = None,
+) -> tuple[int, int, float]:
+    """Sample live frames and evaluate hand presence using landmarker adapter."""
+    if landmarker_adapter is None:
+        if DEFAULT_LANDMARKER_MODEL_PATH.exists():
+            cfg = MediaPipeHandLandmarkerConfig(model_path=DEFAULT_LANDMARKER_MODEL_PATH)
+            landmarker_adapter = MediaPipeHandLandmarkerAdapter(cfg)
+        else:
+            return 0, 0, 0.0
+
+    frames_sampled = 0
+    hands_detected_count = 0
+    confidences: list[float] = []
+
+    for _ in range(num_samples):
+        ret, frame = cap.read()
+        if not ret or frame is None:
+            break
+        frames_sampled += 1
+        ret_enc, buf = cv2.imencode(".jpg", frame)
+        if not ret_enc:
+            continue
+        try:
+            res = landmarker_adapter.extract(buf.tobytes())
+            if len(res.hands) > 0:
+                hands_detected_count += 1
+                for hand in res.hands:
+                    confidences.append(hand.handedness.score)
+        except Exception:
+            continue
+
+    mean_conf = sum(confidences) / len(confidences) if confidences else 0.0
+    return frames_sampled, hands_detected_count, mean_conf
+
+
+def run_framing_preflight(
+    camera_id: int = 0,
+    target_width: int = 1280,
+    target_height: int = 720,
+    target_fps: float = 30.0,
+    num_samples: int = 5,
+    landmarker_adapter: Any = None,
+    confirmation_callback: Callable[[], bool] | None = None,
+    interactive: bool = True,
+    cap_override: Any = None,
+) -> FramingPreflightResult:
+    """Run camera framing and hand-detection preflight verification.
+
+    Gated checks:
+    1. Camera hardware opens and delivers valid frames.
+    2. Measures actual resolution and FPS against target/minimum thresholds.
+    3. Evaluates hand detection over sampled frames to verify hand visibility.
+    4. Requires explicit operator confirmation before recording can be unlocked.
+    """
+    owned_cap = False
+    if cap_override is not None:
+        cap = cap_override
+        opened = cap.isOpened()
+        actual_w = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
+        actual_h = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
+        actual_fps = float(cap.get(cv2.CAP_PROP_FPS)) or target_fps
+    else:
+        opened, actual_w, actual_h, actual_fps, cap = probe_camera_device(
+            camera_id=camera_id,
+            target_width=target_width,
+            target_height=target_height,
+            target_fps=target_fps,
+        )
+        owned_cap = True
+
+    if not opened or cap is None:
+        return FramingPreflightResult(
+            camera_opened=False,
+            actual_width=actual_w,
+            actual_height=actual_h,
+            actual_fps=actual_fps,
+            frames_sampled=0,
+            hands_detected_count=0,
+            hand_detected=False,
+            mean_confidence=0.0,
+            operator_confirmed=False,
+            ready=False,
+            status_message=(
+                f"Preflight FAIL: Cannot open camera device {camera_id} "
+                "or frame acquisition failed."
+            ),
+        )
+
+    try:
+        frames_sampled, hands_count, mean_conf = sample_framing_detector(
+            cap=cap,
+            num_samples=num_samples,
+            landmarker_adapter=landmarker_adapter,
+        )
+    finally:
+        if owned_cap:
+            cap.release()
+
+    hand_detected = hands_count > 0
+    res_compliant = actual_w >= 1280 and actual_h >= 720
+    fps_compliant = actual_fps >= 30.0
+
+    res_str = "COMPLIANT (>=720p)" if res_compliant else "NON-COMPLIANT (<720p)"
+    fps_str = "COMPLIANT (>=30.0)" if fps_compliant else "NON-COMPLIANT (<30.0)"
+    det_str = "DETECTED" if hand_detected else "NOT DETECTED"
+    framing_str = "READY" if hand_detected else "ADJUST POSITION - Hand not in view"
+
+    print("\n==================================================")
+    print("STAGE 4 M8 CAPTURE FRAMING PREFLIGHT")
+    print("==================================================")
+    print(f"CAMERA:         Device {camera_id}")
+    print(f"RESOLUTION:     {actual_w}x{actual_h} ({res_str})")
+    print(f"FPS:            {actual_fps:.1f} ({fps_str})")
+    print(
+        f"HAND DETECTION: {det_str} ({hands_count}/{frames_sampled} frames, conf: {mean_conf:.2f})"
+    )
+    print(f"FRAMING:        {framing_str}")
+    print("==================================================")
+
+    if not hand_detected:
+        print("[PREFLIGHT WARNING] Diagnostic check: No hands detected in capture region.")
+        print("Framing status: ADJUST POSITION - Ensure hand(s) are raised into view.\n")
+        operator_confirmed = False
+        ready = False
+        status_msg = (
+            "Preflight BLOCKED: No hand detected in active capture frustum. "
+            "Adjust framing and position."
+        )
+    else:
+        print("[PREFLIGHT READY] Hand detected in capture frustum.")
+        if confirmation_callback is not None:
+            operator_confirmed = confirmation_callback()
+        elif interactive:
+            try:
+                ans = input("Confirm framing and proceed to record? [y/N]: ").strip().lower()
+                operator_confirmed = ans in ("y", "yes")
+            except (EOFError, KeyboardInterrupt):
+                operator_confirmed = False
+        else:
+            operator_confirmed = False
+
+        if operator_confirmed:
+            ready = True
+            status_msg = "Preflight SUCCESS: Framing verified and confirmed by operator."
+            print("ACTION:         CONFIRMED\n")
+        else:
+            ready = False
+            status_msg = "Preflight CANCELLED: Operator declined or cancelled framing confirmation."
+            print("ACTION:         CANCELLED\n")
+
+    return FramingPreflightResult(
+        camera_opened=True,
+        actual_width=actual_w,
+        actual_height=actual_h,
+        actual_fps=actual_fps,
+        frames_sampled=frames_sampled,
+        hands_detected_count=hands_count,
+        hand_detected=hand_detected,
+        mean_confidence=mean_conf,
+        operator_confirmed=operator_confirmed,
+        ready=ready,
+        status_message=status_msg,
+    )
+
+
 def print_intake_status(dataset_root: Path = DEFAULT_DATASET_ROOT) -> None:
     """Print current Dataset C physical collection and intake summary."""
     manifest_path = dataset_root / "manifests" / "dataset_c_manifest.json"
@@ -420,7 +639,41 @@ def parse_args() -> argparse.Namespace:
         default=DEFAULT_DATASET_ROOT,
         help="Root path for Dataset C intake directory",
     )
+    parser.add_argument(
+        "--verify-framing",
+        action="store_true",
+        help="Run non-recording camera framing and hand-detection preflight check",
+    )
+    parser.add_argument(
+        "--confirm-framing",
+        action="store_true",
+        help="Explicitly confirm framing during preflight (for automated/scripted execution)",
+    )
+    parser.add_argument(
+        "--cancel-framing",
+        action="store_true",
+        help="Explicitly cancel framing during preflight (for automated/scripted execution)",
+    )
     return parser.parse_args()
+
+
+def _resolve_confirmation_callback(
+    confirm_flag: bool, cancel_flag: bool
+) -> Callable[[], bool] | None:
+    """Resolve optional CLI confirmation flags to a boolean callback."""
+    if confirm_flag:
+
+        def _confirm() -> bool:
+            return True
+
+        return _confirm
+    if cancel_flag:
+
+        def _cancel() -> bool:
+            return False
+
+        return _cancel
+    return None
 
 
 def main() -> int:
@@ -430,6 +683,16 @@ def main() -> int:
     if args.status:
         print_intake_status(args.data_root)
         return 0
+
+    if args.verify_framing:
+        conf_cb = _resolve_confirmation_callback(args.confirm_framing, args.cancel_framing)
+        preflight = run_framing_preflight(
+            camera_id=args.camera_id,
+            confirmation_callback=conf_cb,
+            interactive=not (args.confirm_framing or args.cancel_framing),
+        )
+        print(f"\nPreflight diagnostic result: {preflight.status_message}\n")
+        return 0 if preflight.ready or (preflight.camera_opened and not args.confirm_framing) else 1
 
     if not args.signer or not args.session:
         print("Error: Both --signer and --session are required for intake.", file=sys.stderr)
@@ -444,6 +707,19 @@ def main() -> int:
         return 1
 
     if args.record:
+        # Mandatory pre-capture framing verification gate
+        conf_cb = _resolve_confirmation_callback(args.confirm_framing, args.cancel_framing)
+
+        preflight = run_framing_preflight(
+            camera_id=args.camera_id,
+            confirmation_callback=conf_cb,
+            interactive=not (args.confirm_framing or args.cancel_framing),
+        )
+        if not preflight.ready:
+            print(f"\n[INTAKE PREFLIGHT BLOCKED] {preflight.status_message}\n", file=sys.stderr)
+            print("Recording aborted under Stage 4 M8 preflight safety gate.", file=sys.stderr)
+            return 1
+
         temp_dir = args.data_root / "temp"
         temp_dir.mkdir(parents=True, exist_ok=True)
         temp_file = temp_dir / f"rec_{int(time.time())}.mp4"

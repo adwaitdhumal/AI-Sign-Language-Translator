@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import Any
 import pytest
 
 import cv2
@@ -161,3 +162,260 @@ class TestDatasetCIntake:
         manifest_data = json.loads(manifest_file.read_text(encoding="utf-8"))
         assert manifest_data["total_clips"] == 1
         assert len(manifest_data["clips"]) == 1
+
+
+class FakeVideoCapture:
+    """Mock OpenCV VideoCapture for headless preflight unit testing."""
+
+    def __init__(
+        self,
+        is_opened: bool = True,
+        width: int = 1280,
+        height: int = 720,
+        fps: float = 30.0,
+        frames: list[np.ndarray] | None = None,
+    ) -> None:
+        self._opened = is_opened
+        self._props: dict[int, float] = {
+            cv2.CAP_PROP_FRAME_WIDTH: float(width),
+            cv2.CAP_PROP_FRAME_HEIGHT: float(height),
+            cv2.CAP_PROP_FPS: float(fps),
+        }
+        self._frames = (
+            frames if frames is not None else [np.zeros((height, width, 3), dtype=np.uint8)] * 10
+        )
+        self._idx = 0
+        self.released = False
+
+    def isOpened(self) -> bool:
+        return self._opened
+
+    def set(self, prop: int, val: float) -> bool:
+        self._props[prop] = val
+        return True
+
+    def get(self, prop: int) -> float:
+        return float(self._props.get(prop, 0.0))
+
+    def read(self) -> tuple[bool, np.ndarray | None]:
+        if not self._opened or self._idx >= len(self._frames):
+            return False, None
+        frame = self._frames[self._idx]
+        self._idx += 1
+        return True, frame
+
+    def release(self) -> None:
+        self._opened = False
+        self.released = True
+
+
+class FakeHandLandmarker:
+    """Mock MediaPipe hand landmarker for deterministic detector unit testing."""
+
+    def __init__(self, detected: bool = False, score: float = 0.95) -> None:
+        self.detected = detected
+        self.score = score
+
+    def extract(self, frame_bytes: bytes) -> Any:
+        class _Handedness:
+            def __init__(self, score: float) -> None:
+                self.label = "Right"
+                self.score = score
+
+        class _Hand:
+            def __init__(self, score: float) -> None:
+                self.handedness = _Handedness(score)
+
+        class _Result:
+            def __init__(self, hands: list[_Hand]) -> None:
+                self.hands = hands
+
+        if self.detected:
+            return _Result([_Hand(self.score)])
+        return _Result([])
+
+
+class TestFramingPreflight:
+    """Unit tests for Stage 4 M8 capture framing and hand visibility preflight gate."""
+
+    def test_camera_failure_preflight_fails(self) -> None:
+        """When camera cannot open, preflight must fail and report camera failure."""
+        cap = FakeVideoCapture(is_opened=False)
+        result = intake.run_framing_preflight(cap_override=cap)
+
+        assert result.camera_opened is False
+        assert result.ready is False
+        assert "Cannot open camera device" in result.status_message
+
+    def test_frame_acquisition_failure_preflight_fails(self) -> None:
+        """When camera is open but cannot return frames, preflight must fail."""
+        cap = FakeVideoCapture(is_opened=True, frames=[])
+        result = intake.run_framing_preflight(cap_override=cap)
+
+        assert result.camera_opened is True
+        assert result.frames_sampled == 0
+        assert result.hand_detected is False
+        assert result.ready is False
+
+    def test_no_hand_detected_preflight_blocks_recording(self) -> None:
+        """When no hands are detected in sampled frames, preflight must block ready state."""
+        cap = FakeVideoCapture(is_opened=True)
+        detector = FakeHandLandmarker(detected=False)
+        result = intake.run_framing_preflight(
+            cap_override=cap,
+            landmarker_adapter=detector,
+            confirmation_callback=lambda: True,
+        )
+
+        assert result.camera_opened is True
+        assert result.hand_detected is False
+        assert result.hands_detected_count == 0
+        assert result.ready is False
+        assert "No hand detected" in result.status_message
+
+    def test_hand_detected_diagnostic_state_reported(self) -> None:
+        """When hand is detected, diagnostic state must report hand presence and confidence."""
+        cap = FakeVideoCapture(is_opened=True)
+        detector = FakeHandLandmarker(detected=True, score=0.92)
+        result = intake.run_framing_preflight(
+            cap_override=cap,
+            landmarker_adapter=detector,
+            confirmation_callback=lambda: False,
+        )
+
+        assert result.camera_opened is True
+        assert result.hand_detected is True
+        assert result.hands_detected_count > 0
+        assert result.mean_confidence == pytest.approx(0.92, rel=1e-2)
+
+    def test_operator_confirmation_enables_recording(self) -> None:
+        """When hand is detected and operator confirms, preflight must succeed."""
+        cap = FakeVideoCapture(is_opened=True)
+        detector = FakeHandLandmarker(detected=True, score=0.95)
+        result = intake.run_framing_preflight(
+            cap_override=cap,
+            landmarker_adapter=detector,
+            confirmation_callback=lambda: True,
+        )
+
+        assert result.ready is True
+        assert result.operator_confirmed is True
+        assert "SUCCESS" in result.status_message
+
+    def test_operator_cancellation_blocks_recording(self) -> None:
+        """When hand is detected but operator cancels, preflight must block recording."""
+        cap = FakeVideoCapture(is_opened=True)
+        detector = FakeHandLandmarker(detected=True, score=0.95)
+        result = intake.run_framing_preflight(
+            cap_override=cap,
+            landmarker_adapter=detector,
+            confirmation_callback=lambda: False,
+        )
+
+        assert result.ready is False
+        assert result.operator_confirmed is False
+        assert "CANCELLED" in result.status_message
+
+    def test_actual_resolution_and_fps_reported(self) -> None:
+        """Preflight must report actual camera resolution and FPS rather than hard-coded values."""
+        cap = FakeVideoCapture(is_opened=True, width=1920, height=1080, fps=60.0)
+        detector = FakeHandLandmarker(detected=True)
+        result = intake.run_framing_preflight(
+            cap_override=cap,
+            landmarker_adapter=detector,
+            confirmation_callback=lambda: True,
+        )
+
+        assert result.actual_width == 1920
+        assert result.actual_height == 1080
+        assert result.actual_fps == 60.0
+
+    def test_recording_boundary_protected_on_failed_preflight(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """When preflight fails (e.g. no hand), record_camera_clip must NOT be invoked."""
+        record_called = False
+
+        def mock_record_camera_clip(*args: Any, **kwargs: Any) -> Path:
+            nonlocal record_called
+            record_called = True
+            return Path("dummy.mp4")
+
+        def mock_preflight(*args: Any, **kwargs: Any) -> intake.FramingPreflightResult:
+            return intake.FramingPreflightResult(
+                camera_opened=True,
+                actual_width=1280,
+                actual_height=720,
+                actual_fps=30.0,
+                frames_sampled=5,
+                hands_detected_count=0,
+                hand_detected=False,
+                mean_confidence=0.0,
+                operator_confirmed=False,
+                ready=False,
+                status_message="Preflight BLOCKED: No hand detected.",
+            )
+
+        monkeypatch.setattr(intake, "record_camera_clip", mock_record_camera_clip)
+        monkeypatch.setattr(intake, "run_framing_preflight", mock_preflight)
+        monkeypatch.setattr(
+            "sys.argv",
+            [
+                "intake",
+                "--record",
+                "--signer",
+                "C-S001",
+                "--session",
+                "SES01",
+                "--confirm-framing",
+            ],
+        )
+
+        exit_code = intake.main()
+        assert exit_code == 1
+        assert record_called is False
+
+    def test_recording_boundary_protected_on_cancelled_preflight(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """When preflight is cancelled by operator, record_camera_clip must NOT be invoked."""
+        record_called = False
+
+        def mock_record_camera_clip(*args: Any, **kwargs: Any) -> Path:
+            nonlocal record_called
+            record_called = True
+            return Path("dummy.mp4")
+
+        def mock_preflight(*args: Any, **kwargs: Any) -> intake.FramingPreflightResult:
+            return intake.FramingPreflightResult(
+                camera_opened=True,
+                actual_width=1280,
+                actual_height=720,
+                actual_fps=30.0,
+                frames_sampled=5,
+                hands_detected_count=5,
+                hand_detected=True,
+                mean_confidence=0.95,
+                operator_confirmed=False,
+                ready=False,
+                status_message="Preflight CANCELLED.",
+            )
+
+        monkeypatch.setattr(intake, "record_camera_clip", mock_record_camera_clip)
+        monkeypatch.setattr(intake, "run_framing_preflight", mock_preflight)
+        monkeypatch.setattr(
+            "sys.argv",
+            [
+                "intake",
+                "--record",
+                "--signer",
+                "C-S001",
+                "--session",
+                "SES01",
+                "--cancel-framing",
+            ],
+        )
+
+        exit_code = intake.main()
+        assert exit_code == 1
+        assert record_called is False
