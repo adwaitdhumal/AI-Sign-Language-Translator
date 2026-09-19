@@ -112,3 +112,27 @@ class TemporalModelError(TemporalDomainError):
 
 class TemporalInferenceError(TemporalModelError):
     """Raised when temporal model inference or evaluation fails."""
+
+
+class AnnotationError(TemporalDomainError):
+    """Base exception for all annotation-related domain errors."""
+
+
+class AnnotationValidationError(AnnotationError, TemporalValidationError):
+    """Raised when an annotation tier, entity, or sequence violates structural validation rules."""
+
+
+class InvalidTransitionError(AnnotationValidationError):
+    """Raised when a transition defines invalid boundaries, types, or connected sign event IDs."""
+
+
+class RepeatedSignPulseMissingError(AnnotationValidationError):
+    """Raised when adjacent identical sign events lack the mandatory transition."""
+
+
+class FrameAccountingError(AnnotationValidationError):
+    """Raised when an annotated sequence interval contains unexplained temporal gaps."""
+
+
+class AdmissionGatingError(TemporalDomainError):
+    """Raised when a candidate clip fails dataset admission criteria."""
