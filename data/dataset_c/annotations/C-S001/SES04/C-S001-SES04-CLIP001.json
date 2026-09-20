@@ -1,0 +1,124 @@
+{
+  "clip_id": "C-S001-SES04-CLIP001",
+  "lexical_target": "[UNVERIFIED_PILOT_SEQUENCE]",
+  "nominal_fps": 30.0,
+  "ordered_sign_ids": [
+    "sign_0001",
+    "sign_0002"
+  ],
+  "ordered_sign_labels": [
+    "[UNASSIGNED]",
+    "[UNASSIGNED]"
+  ],
+  "provenance": {
+    "audit_pass_stage": "PASS_2_AUDITED",
+    "created_at_utc": "2026-09-20T16:30:00Z",
+    "git_commit_sha": "3c77d48220b160a4fca76cfff82cb8b5070818e0",
+    "primary_annotator_id": "annotator_02",
+    "revisions": [
+      {
+        "delta_summary": "Hand stabilization onset refined to frame 16 based on velocity deceleration.",
+        "new_state": "+1 frame (+33.3ms)",
+        "previous_state": "start_frame=16",
+        "rationale": "2026-09-20T16:30:00Z",
+        "reviewer_id": "start_frame=15",
+        "revision_id": "rev_0001",
+        "timestamp_utc": "annotator_02"
+      },
+      {
+        "delta_summary": "Sign release inflection refined to frame 103 prior to exit excursion.",
+        "new_state": "-1 frame (-33.3ms)",
+        "previous_state": "end_frame=103",
+        "rationale": "2026-09-20T16:30:00Z",
+        "reviewer_id": "end_frame=104",
+        "revision_id": "rev_0002",
+        "timestamp_utc": "annotator_02"
+      }
+    ],
+    "schema_version": "1.1.0",
+    "source_clip_id": "C-S001-SES04-CLIP001",
+    "source_clip_sha256": "0278f8e6da885946b0a1ec0b6fa3f6e500b355d2c2cb65cdd532dd81782995b6"
+  },
+  "sequence_id": "C-S001-SES04-CLIP001",
+  "session_id": "SES04",
+  "sign_events": [
+    {
+      "annotation_source": "INDEPENDENT_AUDIT",
+      "clip_id": "C-S001-SES04-CLIP001",
+      "end_frame": 54,
+      "end_timestamp_ms": 1800.0,
+      "hold_duration_ms": 1266.67,
+      "label": "[UNASSIGNED]",
+      "qc_status": "VERIFIED_CONSENSUS",
+      "sign_id": "sign_0001",
+      "start_frame": 16,
+      "start_timestamp_ms": 533.33
+    },
+    {
+      "annotation_source": "INDEPENDENT_AUDIT",
+      "clip_id": "C-S001-SES04-CLIP001",
+      "end_frame": 103,
+      "end_timestamp_ms": 3433.33,
+      "hold_duration_ms": 1266.67,
+      "label": "[UNASSIGNED]",
+      "qc_status": "VERIFIED_CONSENSUS",
+      "sign_id": "sign_0002",
+      "start_frame": 65,
+      "start_timestamp_ms": 2166.67
+    }
+  ],
+  "signer_id": "C-S001",
+  "total_duration_ms": 4066.6666666666665,
+  "total_frames": 122,
+  "transitions": [
+    {
+      "clip_id": "C-S001-SES04-CLIP001",
+      "duration_ms": 166.67,
+      "end_frame": 15,
+      "end_timestamp_ms": 500.0,
+      "preceding_label": null,
+      "preceding_sign_id": null,
+      "review_metadata": null,
+      "start_frame": 10,
+      "start_timestamp_ms": 333.33,
+      "succeeding_label": "[UNASSIGNED]",
+      "succeeding_sign_id": "sign_0001",
+      "transition_id": "trans_0001",
+      "transition_qc_state": "VALID",
+      "transition_type": "ENTRY_FROM_REST"
+    },
+    {
+      "clip_id": "C-S001-SES04-CLIP001",
+      "duration_ms": 300.0,
+      "end_frame": 64,
+      "end_timestamp_ms": 2133.33,
+      "preceding_label": "[UNASSIGNED]",
+      "preceding_sign_id": "sign_0001",
+      "review_metadata": null,
+      "start_frame": 55,
+      "start_timestamp_ms": 1833.33,
+      "succeeding_label": "[UNASSIGNED]",
+      "succeeding_sign_id": "sign_0002",
+      "transition_id": "trans_0002",
+      "transition_qc_state": "VALID",
+      "transition_type": "INTER_SIGN"
+    },
+    {
+      "clip_id": "C-S001-SES04-CLIP001",
+      "duration_ms": 500.0,
+      "end_frame": 119,
+      "end_timestamp_ms": 3966.67,
+      "preceding_label": "[UNASSIGNED]",
+      "preceding_sign_id": "sign_0002",
+      "review_metadata": null,
+      "start_frame": 104,
+      "start_timestamp_ms": 3466.67,
+      "succeeding_label": null,
+      "succeeding_sign_id": null,
+      "transition_id": "trans_0003",
+      "transition_qc_state": "VALID",
+      "transition_type": "EXIT_TO_REST"
+    }
+  ],
+  "video_sha256": "0278f8e6da885946b0a1ec0b6fa3f6e500b355d2c2cb65cdd532dd81782995b6"
+}
