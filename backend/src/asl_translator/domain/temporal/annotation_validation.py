@@ -11,9 +11,12 @@ from collections.abc import Sequence
 import re
 
 from asl_translator.domain.temporal.annotation_models import (
+    UNASSIGNED_LABEL,
     UNVERIFIED_TARGET,
+    VALID_ASL_ALPHABET,
     AnnotationProvenance,
     FrameAccountedState,
+    SemanticValidationResult,
     Tier1FrameRecord,
     Tier2SignEvent,
     Tier3Transition,
@@ -22,14 +25,20 @@ from asl_translator.domain.temporal.annotation_models import (
 )
 from asl_translator.domain.temporal.errors import (
     AnnotationValidationError,
+    DuplicateEventIdError,
     FrameAccountingError,
     InvalidSegmentBoundaryError,
+    InvalidSignerSessionClipHierarchyError,
     InvalidTransitionError,
     OverlappingSegmentsError,
     RepeatedSignPulseMissingError,
+    SemanticGroundTruthError,
+    SignerSequestrationError,
+    UnverifiedLexicalTargetError,
 )
 
 SHA256_HEX_PATTERN = re.compile(r"^[0-9a-fA-F]{64}$")
+CLIP_HIERARCHY_PATTERN = re.compile(r"^C-(S\d{3})-(SES\d{2})-CLIP\d{3}$")
 
 
 def validate_sign_event(
@@ -205,6 +214,39 @@ def validate_provenance(prov: AnnotationProvenance) -> None:
         raise AnnotationValidationError("AnnotationProvenance created_at_utc cannot be empty")
 
 
+def validate_signer_session_clip_hierarchy(
+    signer_id: str,
+    session_id: str,
+    clip_id: str,
+) -> None:
+    """Validate hierarchical consistency among signer, session, and clip identifiers.
+
+    Enforces deterministic Signer D sequestration and verifies that structured
+    Dataset C clip identifiers match their declaring session and signer.
+    """
+    clean_signer = signer_id.strip()
+    upper_signer = clean_signer.upper()
+    if upper_signer in ("D", "SIGNERD", "SIGNER_D", "SIGNER-D", "C-SD") or upper_signer == "D":
+        raise SignerSequestrationError(
+            f"Signer identifier '{signer_id}' violates Signer D sequestration. "
+            "Stage 3 sealed test Signer D is strictly sequestered from Dataset C."
+        )
+
+    clean_session = session_id.strip().upper()
+    match = CLIP_HIERARCHY_PATTERN.match(clip_id.strip())
+    if match:
+        clip_signer_token, clip_session = match.group(1), match.group(2)
+        if clean_session != clip_session:
+            raise InvalidSignerSessionClipHierarchyError(
+                f"Session ID '{session_id}' does not match session in '{clip_id}'"
+            )
+        signer_normalized = upper_signer.removeprefix("C-")
+        if signer_normalized != clip_signer_token:
+            raise InvalidSignerSessionClipHierarchyError(
+                f"Signer ID '{signer_id}' does not match signer in '{clip_id}'"
+            )
+
+
 def validate_tier4_sequence_annotation(
     seq: Tier4SequenceAnnotation,
     frame_records: Sequence[Tier1FrameRecord] | None = None,
@@ -226,6 +268,25 @@ def validate_tier4_sequence_annotation(
 
     if not seq.session_id or not seq.session_id.strip():
         raise AnnotationValidationError("Sequence session_id cannot be empty")
+
+    # Enforce hierarchy and Signer D sequestration
+    validate_signer_session_clip_hierarchy(seq.signer_id, seq.session_id, seq.clip_id)
+
+    # Validate uniqueness of Tier 2 sign_ids and Tier 3 transition_ids
+    seen_event_ids: set[str] = set()
+    for e in seq.sign_events:
+        if e.sign_id in seen_event_ids:
+            raise DuplicateEventIdError(
+                f"Duplicate event ID '{e.sign_id}' detected in sequence '{seq.sequence_id}'"
+            )
+        seen_event_ids.add(e.sign_id)
+
+    for t in seq.transitions:
+        if t.transition_id in seen_event_ids:
+            raise DuplicateEventIdError(
+                f"Duplicate event ID '{t.transition_id}' detected in sequence '{seq.sequence_id}'"
+            )
+        seen_event_ids.add(t.transition_id)
 
     if seq.total_frames <= 0:
         raise AnnotationValidationError(
@@ -408,3 +469,85 @@ def validate_tier4_sequence_annotation(
                         f"Frame {f_idx} unexplained gap: "
                         f"unclassified state '{rec.frame_class_label}' / '{rec.frame_qc_state}'"
                     )
+
+
+def validate_semantic_ground_truth(
+    seq: Tier4SequenceAnnotation,
+    allow_unassigned: bool = True,
+) -> SemanticValidationResult:
+    """Validate semantic ground truth completeness and fidelity for a sequence.
+
+    Checks sign event labels against the approved static ASL fingerspelling
+    alphabet (K=24 letters) and validates the Tier 4 lexical target.
+
+    If allow_unassigned is False, raises SemanticGroundTruthError or
+    UnverifiedLexicalTargetError if any placeholders remain.
+    """
+    issues: list[str] = []
+    verified_count = 0
+    unassigned_count = 0
+
+    if not seq.sign_events:
+        issues.append("Sequence contains no sign events")
+
+    for e in seq.sign_events:
+        if e.is_unassigned:
+            unassigned_count += 1
+            if not allow_unassigned:
+                raise SemanticGroundTruthError(
+                    f"Sign event '{e.sign_id}' retains '{UNASSIGNED_LABEL}'. "
+                    "Verified semantic ground truth requires all events to have confirmed labels."
+                )
+        elif e.label in VALID_ASL_ALPHABET:
+            verified_count += 1
+        else:
+            err_msg = (
+                f"Sign event '{e.sign_id}' has invalid label '{e.label}'. "
+                f"Must be in VALID_ASL_ALPHABET ({len(VALID_ASL_ALPHABET)} static letters) "
+                f"or '{UNASSIGNED_LABEL}'."
+            )
+            issues.append(err_msg)
+            if not allow_unassigned:
+                raise SemanticGroundTruthError(err_msg)
+
+    target_verified = not seq.has_unverified_target
+    if not target_verified and not allow_unassigned:
+        raise UnverifiedLexicalTargetError(
+            f"Sequence '{seq.sequence_id}' retains lexical target '{UNVERIFIED_TARGET}'. "
+            "Verified semantic ground truth requires a confirmed lexical target."
+        )
+
+    # Check alignment between target and labels if both are verified
+    if (
+        target_verified
+        and unassigned_count == 0
+        and verified_count == len(seq.sign_events)
+        and verified_count > 0
+    ):
+        expected_target = "".join(seq.ordered_sign_labels)
+        if expected_target != seq.lexical_target:
+            issues.append(
+                f"Lexical target '{seq.lexical_target}' does not match "
+                f"concatenated sign event labels '{expected_target}'"
+            )
+
+    is_verified = (
+        len(issues) == 0
+        and unassigned_count == 0
+        and verified_count == len(seq.sign_events)
+        and verified_count > 0
+        and target_verified
+    )
+
+    state = seq.semantic_state
+
+    return SemanticValidationResult(
+        is_verified_ground_truth=is_verified,
+        semantic_state=state,
+        total_events=len(seq.sign_events),
+        verified_events_count=verified_count,
+        unassigned_events_count=unassigned_count,
+        lexical_target=seq.lexical_target,
+        lexical_target_verified=target_verified,
+        issues=tuple(issues),
+    )

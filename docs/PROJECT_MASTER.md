@@ -652,6 +652,7 @@ Stage 2 vars), `api/main.py` (+ WebSocket router), `pyproject.toml`
 
 ## 17. Changelog
 
+- **Stage 4** — Milestone 8-F (Dataset C Collection Protocol & Multi-Tier Annotation Tooling): Implemented CollectionWorkflowService (11 M7 continuous categories, speed/pause tiers, Signer D exclusion, duplicate SHA-256 detection), DatasetCDispositionService (SES01 quarantine, SES02 reject, SES03 candidate proposals; decoupled safety-locked manifest mutation), SemanticAnnotationService (4-tier multi-pass annotation, K=24 static manual alphabet, consensus arbitration, Parquet export), and CLI inspection tools. 188 unit/integration/governance tests pass. Dataset C remains strictly UNADMITTED; manifest bit-for-bit preserved (606a1348...); M9 not authorized.
 - **Stage 2** — Computer vision pipeline: hand-landmark domain model,
   normalization, and validation (pure Python, 28 real test passes);
   MediaPipe Tasks Vision adapter and OpenCV frame decoding (real

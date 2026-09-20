@@ -84,6 +84,13 @@ class DualPassConsensus:
     disagreements: tuple[ConsensusDisagreement, ...] = ()
     frame_state_disagreements_count: int = 0
     transition_disagreements_count: int = 0
+    # Semantic consensus metrics (Proposed / Unvalidated reference targets)
+    semantic_agreement_score: float = 1.0
+    semantic_kappa_score: float = 1.0
+    semantic_kappa_reference_threshold: float = 0.85
+    semantic_kappa_reference_met: bool = False
+    semantic_kappa_status: str = "PROPOSED_UNVALIDATED"
+    semantic_disagreements_count: int = 0
     notes: tuple[str, ...] = ()
 
 
@@ -152,6 +159,40 @@ def calculate_cohens_kappa(
 
     kappa = (p_o - p_e) / (1.0 - p_e)
     return float(kappa)
+
+
+def calculate_semantic_agreement(
+    events_a: Sequence[Tier2SignEvent],
+    events_b: Sequence[Tier2SignEvent],
+) -> float:
+    """Calculate raw semantic label agreement across paired sign events.
+
+    Returns the proportion of paired sign events where label_a == label_b.
+    If both sequences are empty, returns 1.0. If one is empty, returns 0.0.
+    """
+    if not events_a and not events_b:
+        return 1.0
+    if not events_a or not events_b:
+        return 0.0
+
+    paired_count = min(len(events_a), len(events_b))
+    matches = sum(1 for i in range(paired_count) if events_a[i].label == events_b[i].label)
+    total_compared = max(len(events_a), len(events_b))
+    return float(matches / total_compared) if total_compared > 0 else 1.0
+
+
+def calculate_semantic_cohens_kappa(
+    labels_a: Sequence[str],
+    labels_b: Sequence[str],
+) -> float:
+    """Calculate Cohen's Kappa across paired semantic labels.
+
+    Evaluates chance-corrected inter-annotator agreement on sign classification.
+    """
+    paired_len = min(len(labels_a), len(labels_b))
+    if paired_len == 0:
+        return 1.0
+    return calculate_cohens_kappa(labels_a[:paired_len], labels_b[:paired_len])
 
 
 def calculate_boundary_deltas(
@@ -297,14 +338,53 @@ def evaluate_dual_pass_agreement(
             )
         )
 
+    # Semantic label and target comparisons
+    semantic_disagreements = 0
+    paired_event_count = min(len(seq_primary.sign_events), len(seq_audit.sign_events))
+    for idx in range(paired_event_count):
+        ep = seq_primary.sign_events[idx]
+        ea = seq_audit.sign_events[idx]
+        if ep.label != ea.label:
+            semantic_disagreements += 1
+            disagreements.append(
+                ConsensusDisagreement(
+                    disagreement_type="SEMANTIC_LABEL_MISMATCH",
+                    location_desc=f"Sign event index {idx} ({ep.sign_id} vs {ea.sign_id})",
+                    primary_value=ep.label,
+                    audit_value=ea.label,
+                    rationale=f"Primary label '{ep.label}' != audit label '{ea.label}'",
+                )
+            )
+
+    if seq_primary.lexical_target != seq_audit.lexical_target:
+        disagreements.append(
+            ConsensusDisagreement(
+                disagreement_type="LEXICAL_TARGET_MISMATCH",
+                location_desc=f"{clip_id} lexical target",
+                primary_value=seq_primary.lexical_target,
+                audit_value=seq_audit.lexical_target,
+                rationale="Lexical target mismatch between primary and audit passes",
+            )
+        )
+
+    # Semantic metrics calculation
+    p_labels = [e.label for e in seq_primary.sign_events]
+    a_labels = [e.label for e in seq_audit.sign_events]
+    semantic_agree = calculate_semantic_agreement(seq_primary.sign_events, seq_audit.sign_events)
+    semantic_kappa = calculate_semantic_cohens_kappa(p_labels, a_labels)
+
     tiou_ref_met = tiou >= 0.80
     kappa_ref_met = kappa >= 0.90
+    semantic_kappa_ref_met = semantic_kappa >= 0.85
 
     tiou_tag = "MET" if tiou_ref_met else "BELOW"
     kappa_tag = "MET" if kappa_ref_met else "BELOW"
+    semantic_tag = "MET" if semantic_kappa_ref_met else "BELOW"
     notes = (
         f"tIoU: {tiou:.4f} (provisional reference target: >= 0.80) [{tiou_tag}]",
         f"Cohen's Kappa: {kappa:.4f} (provisional reference target: >= 0.90) [{kappa_tag}]",
+        f"Semantic Kappa: {semantic_kappa:.4f} (proposed ref >= 0.85) [{semantic_tag}] "
+        "[PROPOSED_UNVALIDATED]",
         "Consensus thresholds are PROVISIONAL_UNDER_REVIEW reference targets, "
         "NOT frozen production gates.",
     )
@@ -329,5 +409,11 @@ def evaluate_dual_pass_agreement(
         disagreements=tuple(disagreements),
         frame_state_disagreements_count=frame_state_disagreements,
         transition_disagreements_count=trans_disagreements,
+        semantic_agreement_score=semantic_agree,
+        semantic_kappa_score=semantic_kappa,
+        semantic_kappa_reference_threshold=0.85,
+        semantic_kappa_reference_met=semantic_kappa_ref_met,
+        semantic_kappa_status="PROPOSED_UNVALIDATED",
+        semantic_disagreements_count=semantic_disagreements,
         notes=notes,
     )

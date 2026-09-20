@@ -134,5 +134,25 @@ class FrameAccountingError(AnnotationValidationError):
     """Raised when an annotated sequence interval contains unexplained temporal gaps."""
 
 
+class DuplicateEventIdError(AnnotationValidationError):
+    """Raised when duplicate sign or transition event IDs are detected within a sequence."""
+
+
+class InvalidSignerSessionClipHierarchyError(AnnotationValidationError):
+    """Raised when signer, session, or clip identifiers violate the established hierarchy."""
+
+
+class SemanticGroundTruthError(AnnotationValidationError):
+    """Raised when an operation requiring verified semantic ground truth encounters placeholders."""
+
+
+class UnverifiedLexicalTargetError(AnnotationValidationError):
+    """Raised when an operation requiring verified lexical targets encounters placeholders."""
+
+
 class AdmissionGatingError(TemporalDomainError):
     """Raised when a candidate clip fails dataset admission criteria."""
+
+
+class UnauthorizedAdmissionMutationError(AdmissionGatingError):
+    """Raised when an unauthorized attempt is made to mutate manifest admission status."""
