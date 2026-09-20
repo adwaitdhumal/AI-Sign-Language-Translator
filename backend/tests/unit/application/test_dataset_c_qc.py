@@ -240,13 +240,16 @@ def test_admission_decision_governance() -> None:
         tiou_score=0.88,
         kappa_score=0.95,
     )
-    assert eval_admit.recommendation == "RECOMMEND_ADMISSION"
+    assert eval_admit.recommendation == "PILOT_QC_PASS"
+    assert eval_admit.recommendation != "RECOMMEND_ADMISSION"
+    assert eval_admit.admission_proposal_status == "ADMISSION_PROPOSAL_PENDING_REVIEW"
     assert eval_admit.all_criteria_met is True
     # Crucial governance assertion: admission cannot be automatically granted
     # merely because provisional thresholds pass!
     assert eval_admit.manifest_mutation_authorized is False
     assert eval_admit.current_status == "pending"
     assert any("PROVISIONAL_UNDER_REVIEW" in note for note in eval_admit.provisional_notes)
+    assert any("PILOT_QC_PASS" in note for note in eval_admit.provisional_notes)
 
     # Evaluation where consensus scores fall below provisional reference
     # does NOT trigger RECOMMEND_QUARANTINE
@@ -259,7 +262,9 @@ def test_admission_decision_governance() -> None:
     )
     # Crucial governance assertion: provisional reference failure
     # does NOT masquerade as a frozen production gate failure!
-    assert eval_below.recommendation == "RECOMMEND_ADMISSION"
+    assert eval_below.recommendation == "PILOT_QC_PASS"
+    assert eval_below.recommendation != "RECOMMEND_ADMISSION"
+    assert eval_below.admission_proposal_status == "ADMISSION_PROPOSAL_PENDING_REVIEW"
     assert eval_below.all_criteria_met is True
     assert eval_below.manifest_mutation_authorized is False
     assert any("0.750 below" in note for note in eval_below.provisional_notes)
@@ -276,5 +281,6 @@ def test_admission_decision_governance() -> None:
         kappa_score=0.95,
     )
     assert eval_bad.recommendation == "RECOMMEND_QUARANTINE"
+    assert eval_bad.admission_proposal_status == "QUARANTINE_PROPOSAL_PENDING_REVIEW"
     assert eval_bad.all_criteria_met is False
     assert eval_bad.manifest_mutation_authorized is False

@@ -17,6 +17,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import StrEnum
+from typing import Any
 
 UNASSIGNED_LABEL: str = "[UNASSIGNED]"
 UNVERIFIED_TARGET: str = "[UNVERIFIED_PILOT_SEQUENCE]"
@@ -112,6 +113,7 @@ class Tier3Transition:
     preceding_label: str | None = None
     succeeding_label: str | None = None
     transition_qc_state: str = "VALID"
+    review_metadata: dict[str, Any] | None = None
 
     @property
     def frame_count(self) -> int:

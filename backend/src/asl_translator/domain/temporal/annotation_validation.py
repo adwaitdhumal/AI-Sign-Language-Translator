@@ -135,6 +135,25 @@ def validate_transition(
                 f"total_frames ({total_frames})"
             )
 
+    # Canonical TransitionType validation: composite / slash-separated types strictly forbidden
+    type_raw = transition.transition_type
+    type_str = type_raw.value if isinstance(type_raw, TransitionType) else str(type_raw)
+    if "/" in type_str:
+        raise InvalidTransitionError(
+            f"Composite slash-separated transition type '{type_str}' is strictly forbidden. "
+            "Every transition must have exactly one canonical TransitionType."
+        )
+    if not isinstance(type_raw, TransitionType):
+        try:
+            TransitionType(type_raw)
+        except (ValueError, TypeError) as err:
+            raise InvalidTransitionError(
+                f"Invalid canonical transition type '{type_raw}'. Must be a valid TransitionType."
+            ) from err
+
+    if transition.review_metadata is not None and not isinstance(transition.review_metadata, dict):
+        raise InvalidTransitionError("Transition review_metadata must be a dictionary if present")
+
     # Transition topology rules
     if transition.transition_type == TransitionType.ENTRY_FROM_REST:
         if transition.succeeding_sign_id is None:
@@ -147,11 +166,16 @@ def validate_transition(
     elif transition.transition_type in (
         TransitionType.INTER_SIGN,
         TransitionType.REPEATED_SIGN_PULSE,
+        TransitionType.COGNITIVE_PAUSE,
     ) and (not transition.preceding_sign_id or not transition.succeeding_sign_id):
         raise InvalidTransitionError(
             f"{transition.transition_type.value} transition must specify both "
             f"preceding_sign_id and succeeding_sign_id"
         )
+
+
+# Alias for explicit tier naming consistency
+validate_tier3_transition = validate_transition
 
 
 def validate_provenance(prov: AnnotationProvenance) -> None:

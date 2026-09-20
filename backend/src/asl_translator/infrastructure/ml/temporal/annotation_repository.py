@@ -164,6 +164,7 @@ class FileSystemAnnotationRepository(AnnotationRepositoryPort):
                     preceding_label=tr_data.get("preceding_label"),
                     succeeding_label=tr_data.get("succeeding_label"),
                     transition_qc_state=tr_data.get("transition_qc_state", "VALID"),
+                    review_metadata=tr_data.get("review_metadata"),
                 )
             )
 

@@ -28,6 +28,9 @@ if _backend_src.exists() and str(_backend_src) not in sys.path:
     sys.path.insert(0, str(_backend_src))
 
 from asl_translator.application.services.dataset_c_qc import DatasetCQCCoordinator  # noqa: E402
+from asl_translator.application.services.pilot_annotation_service import (  # noqa: E402
+    PilotAnnotationService,
+)
 from asl_translator.infrastructure.ml.temporal.annotation_repository import (  # noqa: E402
     FileSystemAnnotationRepository,
 )
@@ -81,9 +84,26 @@ def run_qc_audit(
         # Check if annotation exists
         seq_ann = None
         frame_recs = None
+        tracking_confs = None
+        tiou_score = None
+        kappa_score = None
+
         if annotation_repo.has_annotation(cid):
             try:
                 seq_ann, frame_recs = annotation_repo.load_sequence_annotation(cid)
+                if frame_recs:
+                    tracking_confs = [
+                        f.landmark_tracking_confidence for f in frame_recs if f.hand_detected
+                    ]
+                if seq_ann.provenance.audit_pass_stage == "PASS_2_AUDITED" and cid in (
+                    "C-S001-SES03-CLIP001",
+                    "C-S001-SES03-CLIP002",
+                    "C-S001-SES03-CLIP003",
+                ):
+                    pilot_service = PilotAnnotationService(annotation_repo)
+                    consensus = pilot_service.evaluate_dual_pass_consensus(cid)
+                    tiou_score = consensus.tiou_score
+                    kappa_score = consensus.kappa_score
             except Exception as err:
                 print(f"[{cid}] Warning: failed to load annotation: {err}")
 
@@ -91,6 +111,9 @@ def run_qc_audit(
             clip_metadata=clip,
             sequence_annotation=seq_ann,
             frame_records=frame_recs if frame_recs else None,
+            tracking_confidences=tracking_confs,
+            tiou_score=tiou_score,
+            kappa_score=kappa_score,
         )
 
         eval_dict = asdict(evaluation)
@@ -98,12 +121,32 @@ def run_qc_audit(
 
         curr_adm = clip.get("admission_status", "pending")
         curr_qc = clip.get("qc_status", "candidate")
+        ann_status = "EXISTS" if seq_ann is not None else "NOT FOUND"
+        audit_status = (
+            f"VERIFIED ({seq_ann.provenance.audit_pass_stage})"
+            if seq_ann is not None and seq_ann.provenance.audit_pass_stage == "PASS_2_AUDITED"
+            else "PENDING"
+        )
+
         print(f"\nCLIP:           {cid} ({signer} / {session})")
         print(f"Current Status: {curr_adm} | QC Status: {curr_qc}")
+        print(f"Annotation:     {ann_status} | Audit: {audit_status}")
         print(f"Capture QC:     {'PASS' if evaluation.capture_qc.passed else 'FAIL'}")
         if not evaluation.capture_qc.passed:
             for r in evaluation.capture_qc.reasons:
                 print(f"  - {r}")
+
+        if evaluation.tracking_qc is not None:
+            tqc = evaluation.tracking_qc
+            print(
+                f"Tracking QC:    {'PASS' if tqc.passed else 'FAIL'} "
+                f"(High-conf ratio: {tqc.high_confidence_ratio:.1%})"
+            )
+            if not tqc.passed:
+                for r in tqc.reasons:
+                    print(f"  - {r}")
+        else:
+            print("Tracking QC:    NOT YET PERFORMED")
 
         if evaluation.annotation_qc is not None:
             print(f"Annotation QC:  {'PASS' if evaluation.annotation_qc.passed else 'FAIL'}")
@@ -131,15 +174,20 @@ def run_qc_audit(
         else:
             print("Consensus QC:   NOT YET PERFORMED (Dual-pass audit pending)")
 
-        print(f"Recommendation: {evaluation.recommendation}")
+        print(f"QC Recommendation: {evaluation.recommendation}")
+        print(
+            f"Admission Proposal: {evaluation.admission_proposal_status} "
+            "(Pending Senior Lead authorization)"
+        )
         for note in evaluation.provisional_notes:
             print(f"  [Note] {note}")
 
     print("\n" + "=" * 70)
     print("AUDIT SUMMARY & GOVERNANCE CONFIRMATION")
     print("=" * 70)
-    print("Manifest status: UNCHANGED (All clips strictly remain candidate / pending)")
-    print("Senior Lead review: REQUIRED before any admission transitions can occur.")
+    print("Dataset C admission: NOT PERFORMED (Candidate proposals only)")
+    print("Manifest status:     UNCHANGED (All clips strictly remain candidate / pending)")
+    print("Senior Lead review:  REQUIRED before any admission transitions can occur.")
     print("=" * 70)
 
     report = {

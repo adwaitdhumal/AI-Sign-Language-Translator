@@ -116,7 +116,8 @@ class ClipAdmissionEvaluation:
     annotation_qc: AnnotationQCResult | None
     consensus_qc: ConsensusQCResult | None
     all_criteria_met: bool
-    recommendation: str  # "RECOMMEND_ADMISSION" | "RECOMMEND_QUARANTINE" | "PENDING_PREREQUISITES"
+    recommendation: str  # "PILOT_QC_PASS" | "RECOMMEND_QUARANTINE" | "PENDING_PREREQUISITES"
+    admission_proposal_status: str = "ADMISSION_PROPOSAL_PENDING_REVIEW"
     provisional_notes: tuple[str, ...] = ()
     manifest_mutation_authorized: bool = False
 
@@ -363,9 +364,11 @@ class DatasetCQCCoordinator:
 
         if not capture_qc.passed:
             recommendation = "RECOMMEND_QUARANTINE"
+            admission_proposal_status = "QUARANTINE_PROPOSAL_PENDING_REVIEW"
             all_criteria_met = False
         elif sequence_annotation is None or tracking_qc is None or consensus_qc is None:
             recommendation = "PENDING_PREREQUISITES"
+            admission_proposal_status = "PREREQUISITES_INCOMPLETE"
             all_criteria_met = False
             if sequence_annotation is None:
                 provisional_notes.append(
@@ -382,7 +385,17 @@ class DatasetCQCCoordinator:
                 and annotation_qc.passed
                 and consensus_qc.passed
             )
-            recommendation = "RECOMMEND_ADMISSION" if all_criteria_met else "RECOMMEND_QUARANTINE"
+            if all_criteria_met:
+                recommendation = "PILOT_QC_PASS"
+                admission_proposal_status = "ADMISSION_PROPOSAL_PENDING_REVIEW"
+                provisional_notes.append(
+                    "PILOT_QC_PASS: Pilot QC passed under provisional rules; "
+                    "actual Dataset C admission remains pending Senior Lead review "
+                    "and authorization."
+                )
+            else:
+                recommendation = "RECOMMEND_QUARANTINE"
+                admission_proposal_status = "QUARANTINE_PROPOSAL_PENDING_REVIEW"
 
             if annotation_qc.rest_buffer_provisional_status == "PROVISIONAL_UNDER_REVIEW":
                 provisional_notes.append(
@@ -411,6 +424,7 @@ class DatasetCQCCoordinator:
             consensus_qc=consensus_qc,
             all_criteria_met=all_criteria_met,
             recommendation=recommendation,
+            admission_proposal_status=admission_proposal_status,
             provisional_notes=tuple(provisional_notes),
             manifest_mutation_authorized=False,
         )
