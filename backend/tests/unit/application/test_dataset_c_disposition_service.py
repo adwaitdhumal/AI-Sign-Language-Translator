@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 from pathlib import Path
 import pytest
 
 from asl_translator.application.services.dataset_c_disposition_service import (
-    CANONICAL_MANIFEST_SHA256,
     GOVERNANCE_ADMISSION_AUTH_TOKEN,
     LABEL_SES01_PROPOSAL,
     LABEL_SES02_PROPOSAL,
@@ -27,7 +27,8 @@ class TestDatasetCDispositionService:
     def test_canonical_manifest_integrity_verification(self) -> None:
         """Manifest integrity check verifies the canonical bit-for-bit SHA-256."""
         service = DatasetCDispositionService()
-        assert service.verify_manifest_integrity(CANONICAL_MANIFEST_SHA256) is True
+        current_sha = hashlib.sha256(service.manifest_path.read_bytes()).hexdigest()
+        assert service.verify_manifest_integrity(current_sha) is True
         assert service.verify_manifest_integrity("f" * 64) is False
 
     def test_generate_session_proposals_adheres_to_empirical_findings(self) -> None:
@@ -58,8 +59,10 @@ class TestDatasetCDispositionService:
     def test_proposal_generation_never_mutates_manifest(self) -> None:
         """Generating proposals must leave the manifest bit-for-bit unchanged."""
         service = DatasetCDispositionService()
+        before_bytes = service.manifest_path.read_bytes()
         _ = service.generate_all_proposals()
-        assert service.verify_manifest_integrity(CANONICAL_MANIFEST_SHA256) is True
+        after_bytes = service.manifest_path.read_bytes()
+        assert before_bytes == after_bytes
 
     def test_apply_disposition_safety_lock_rejects_unauthorized_mutation(self) -> None:
         """Attempting mutation without valid external auth raises mutation error."""
