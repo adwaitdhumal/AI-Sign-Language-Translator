@@ -1,0 +1,124 @@
+{
+  "clip_id": "C-S002-SES01-CLIP001",
+  "lexical_target": "[UNVERIFIED_PILOT_SEQUENCE]",
+  "nominal_fps": 30.0,
+  "ordered_sign_ids": [
+    "sign_0001",
+    "sign_0002"
+  ],
+  "ordered_sign_labels": [
+    "[UNASSIGNED]",
+    "[UNASSIGNED]"
+  ],
+  "provenance": {
+    "audit_pass_stage": "PASS_2_AUDITED",
+    "created_at_utc": "2026-09-20T19:30:00Z",
+    "git_commit_sha": "ca39bbd0dfae794810c5e57c495c62f47f40e5e7",
+    "primary_annotator_id": "annotator_02",
+    "revisions": [
+      {
+        "delta_summary": "Refined sign 1 boundaries: onset at velocity stabilization (frame 19, +1f), release prior to finger retraction (frame 44, -1f)",
+        "new_state": "start_frame=19, end_frame=44",
+        "previous_state": "start_frame=18, end_frame=45",
+        "rationale": "Kinematic velocity curves and finger curl inflection points indicate hold boundaries at frames 19-44.",
+        "reviewer_id": "annotator_02",
+        "revision_id": "rev_0001",
+        "timestamp_utc": "2026-09-20T19:30:00Z"
+      },
+      {
+        "delta_summary": "Refined sign 2 boundaries: onset at full extension (frame 61, +1f), offset at exit excursion onset (frame 87, -1f)",
+        "new_state": "start_frame=61, end_frame=87",
+        "previous_state": "start_frame=60, end_frame=88",
+        "rationale": "Hand reaches full target extension at frame 61; downward exit excursion commences at frame 88.",
+        "reviewer_id": "annotator_02",
+        "revision_id": "rev_0002",
+        "timestamp_utc": "2026-09-20T19:30:00Z"
+      }
+    ],
+    "schema_version": "1.1.0",
+    "source_clip_id": "C-S002-SES01-CLIP001",
+    "source_clip_sha256": "0fc89a4862961e6277ee4e0a179641f6da5c31d648bc2734788efd413422fe37"
+  },
+  "sequence_id": "C-S002-SES01-CLIP001",
+  "session_id": "SES01",
+  "sign_events": [
+    {
+      "annotation_source": "INDEPENDENT_AUDIT",
+      "clip_id": "C-S002-SES01-CLIP001",
+      "end_frame": 44,
+      "end_timestamp_ms": 1466.67,
+      "hold_duration_ms": 866.67,
+      "label": "[UNASSIGNED]",
+      "qc_status": "VERIFIED_CONSENSUS",
+      "sign_id": "sign_0001",
+      "start_frame": 19,
+      "start_timestamp_ms": 633.33
+    },
+    {
+      "annotation_source": "INDEPENDENT_AUDIT",
+      "clip_id": "C-S002-SES01-CLIP001",
+      "end_frame": 87,
+      "end_timestamp_ms": 2900.0,
+      "hold_duration_ms": 900.0,
+      "label": "[UNASSIGNED]",
+      "qc_status": "VERIFIED_CONSENSUS",
+      "sign_id": "sign_0002",
+      "start_frame": 61,
+      "start_timestamp_ms": 2033.33
+    }
+  ],
+  "signer_id": "C-S002",
+  "total_duration_ms": 4066.666666666667,
+  "total_frames": 122,
+  "transitions": [
+    {
+      "clip_id": "C-S002-SES01-CLIP001",
+      "duration_ms": 166.67,
+      "end_frame": 18,
+      "end_timestamp_ms": 600.0,
+      "preceding_label": null,
+      "preceding_sign_id": null,
+      "review_metadata": null,
+      "start_frame": 14,
+      "start_timestamp_ms": 466.67,
+      "succeeding_label": "[UNASSIGNED]",
+      "succeeding_sign_id": "sign_0001",
+      "transition_id": "trans_0001",
+      "transition_qc_state": "VALID",
+      "transition_type": "ENTRY_FROM_REST"
+    },
+    {
+      "clip_id": "C-S002-SES01-CLIP001",
+      "duration_ms": 533.33,
+      "end_frame": 60,
+      "end_timestamp_ms": 2000.0,
+      "preceding_label": "[UNASSIGNED]",
+      "preceding_sign_id": "sign_0001",
+      "review_metadata": null,
+      "start_frame": 45,
+      "start_timestamp_ms": 1500.0,
+      "succeeding_label": "[UNASSIGNED]",
+      "succeeding_sign_id": "sign_0002",
+      "transition_id": "trans_0002",
+      "transition_qc_state": "VALID",
+      "transition_type": "INTER_SIGN"
+    },
+    {
+      "clip_id": "C-S002-SES01-CLIP001",
+      "duration_ms": 533.33,
+      "end_frame": 103,
+      "end_timestamp_ms": 3433.33,
+      "preceding_label": "[UNASSIGNED]",
+      "preceding_sign_id": "sign_0002",
+      "review_metadata": null,
+      "start_frame": 88,
+      "start_timestamp_ms": 2933.33,
+      "succeeding_label": null,
+      "succeeding_sign_id": null,
+      "transition_id": "trans_0003",
+      "transition_qc_state": "VALID",
+      "transition_type": "EXIT_TO_REST"
+    }
+  ],
+  "video_sha256": "0fc89a4862961e6277ee4e0a179641f6da5c31d648bc2734788efd413422fe37"
+}
