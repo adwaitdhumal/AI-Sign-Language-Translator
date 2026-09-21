@@ -11,6 +11,12 @@ import cv2
 import numpy as np
 
 from asl_translator.domain.temporal.errors import SignerSequestrationError
+from asl_translator.domain.vision.models import (
+    DetectedHand,
+    FrameMetadata,
+    HandDetectionResult,
+    Handedness,
+)
 import backend.scripts.intake_dataset_c as intake
 
 
@@ -212,9 +218,15 @@ class FakeVideoCapture:
 class FakeHandLandmarker:
     """Mock MediaPipe hand landmarker for deterministic detector unit testing."""
 
-    def __init__(self, detected: bool = False, score: float = 0.95) -> None:
+    def __init__(
+        self,
+        detected: bool = False,
+        score: float = 0.95,
+        scores: list[float] | None = None,
+    ) -> None:
         self.detected = detected
         self.score = score
+        self.scores = scores
 
     def extract(self, frame_bytes: bytes) -> Any:
         class _Handedness:
@@ -225,12 +237,15 @@ class FakeHandLandmarker:
         class _Hand:
             def __init__(self, score: float) -> None:
                 self.handedness = _Handedness(score)
+                self.handedness_confidence = score
 
         class _Result:
             def __init__(self, hands: list[_Hand]) -> None:
                 self.hands = hands
 
         if self.detected:
+            if self.scores is not None:
+                return _Result([_Hand(s) for s in self.scores])
             return _Result([_Hand(self.score)])
         return _Result([])
 
@@ -419,3 +434,79 @@ class TestFramingPreflight:
         exit_code = intake.main()
         assert exit_code == 1
         assert record_called is False
+
+    def test_preflight_valid_hand_confidence_calculation(self) -> None:
+        """Case 1: A detected hand with handedness_confidence must contribute to confidence."""
+        cap = FakeVideoCapture(is_opened=True)
+        detector = FakeHandLandmarker(detected=True, score=0.87)
+        frames_sampled, hands_count, mean_conf = intake.sample_framing_detector(
+            cap=cap,
+            num_samples=5,
+            landmarker_adapter=detector,
+        )
+        assert frames_sampled == 5
+        assert hands_count == 5
+        assert mean_conf == pytest.approx(0.87, rel=1e-3)
+
+    def test_preflight_multiple_hands_confidence_aggregation(self) -> None:
+        """Case 2: Multiple valid hands must produce the expected confidence aggregation."""
+        cap = FakeVideoCapture(is_opened=True)
+        detector = FakeHandLandmarker(detected=True, scores=[0.90, 0.80])
+        frames_sampled, hands_count, mean_conf = intake.sample_framing_detector(
+            cap=cap,
+            num_samples=5,
+            landmarker_adapter=detector,
+        )
+        assert frames_sampled == 5
+        assert hands_count == 5
+        # 5 frames * 2 hands = 10 confidences total; mean is (5*0.90 + 5*0.80)/10 = 0.85
+        assert mean_conf == pytest.approx(0.85, rel=1e-3)
+
+    def test_preflight_no_hands_detected(self) -> None:
+        """Case 3: No hands detected must yield hands_detected_count = 0."""
+        cap = FakeVideoCapture(is_opened=True)
+        detector = FakeHandLandmarker(detected=False)
+        frames_sampled, hands_count, mean_conf = intake.sample_framing_detector(
+            cap=cap,
+            num_samples=5,
+            landmarker_adapter=detector,
+        )
+        assert frames_sampled == 5
+        assert hands_count == 0
+        assert mean_conf == 0.0
+
+        result = intake.run_framing_preflight(
+            cap_override=cap,
+            landmarker_adapter=detector,
+            confirmation_callback=lambda: True,
+        )
+        assert result.hands_detected_count == 0
+        assert result.hand_detected is False
+        assert result.mean_confidence == 0.0
+        assert result.ready is False
+
+    def test_preflight_confidence_reporting_with_domain_detected_hand(self) -> None:
+        """Case 4: Real domain DetectedHand objects must report real confidence and not 0.00."""
+
+        class DomainHandLandmarker:
+            def extract(self, frame_bytes: bytes) -> Any:
+                hand = DetectedHand(
+                    landmarks=(),
+                    handedness=Handedness.RIGHT,
+                    handedness_confidence=0.91,
+                )
+                metadata = FrameMetadata(width=1280, height=720, timestamp_ms=0)
+                return HandDetectionResult(hands=(hand,), frame_metadata=metadata)
+
+        cap = FakeVideoCapture(is_opened=True)
+        detector = DomainHandLandmarker()
+        result = intake.run_framing_preflight(
+            cap_override=cap,
+            landmarker_adapter=detector,
+            confirmation_callback=lambda: True,
+        )
+        assert result.hand_detected is True
+        assert result.hands_detected_count == 5
+        assert result.mean_confidence == pytest.approx(0.91, rel=1e-3)
+        assert result.mean_confidence > 0.0
+        assert result.ready is True

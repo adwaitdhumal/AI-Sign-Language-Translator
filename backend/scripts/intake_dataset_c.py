@@ -405,7 +405,7 @@ def sample_framing_detector(
             if len(res.hands) > 0:
                 hands_detected_count += 1
                 for hand in res.hands:
-                    confidences.append(hand.handedness.score)
+                    confidences.append(hand.handedness_confidence)
         except Exception:
             continue
 
