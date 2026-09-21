@@ -1,0 +1,241 @@
+{
+  "clip_id": "C-S008-SES01-CLIP001",
+  "lexical_target": "[UNVERIFIED_PILOT_SEQUENCE]",
+  "nominal_fps": 30.0,
+  "ordered_sign_ids": [
+    "sign_0001",
+    "sign_0002",
+    "sign_0003",
+    "sign_0004",
+    "sign_0005"
+  ],
+  "ordered_sign_labels": [
+    "[UNASSIGNED]",
+    "[UNASSIGNED]",
+    "[UNASSIGNED]",
+    "[UNASSIGNED]",
+    "[UNASSIGNED]"
+  ],
+  "provenance": {
+    "audit_pass_stage": "PASS_2_AUDITED",
+    "created_at_utc": "2026-09-21T09:45:00Z",
+    "git_commit_sha": "867c2f14b8fc46dec752e1db6f82966e4ed8d90a",
+    "primary_annotator_id": "annotator_02",
+    "revisions": [
+      {
+        "delta_summary": "Refined sign 1 boundaries: onset at velocity stabilization (frame 15, +1f), hold release prior to realignment inflection (frame 27, -1f)",
+        "new_state": "sign_0001 start=15, end=27",
+        "previous_state": "sign_0001 start=14, end=28",
+        "rationale": "Kinematic velocity profiles confirm stable hold onset at frame 15 (velocity drops to 0.241 units/s) and release at frame 27 prior to inter-sign adjustment commencing at frame 28.",
+        "reviewer_id": "annotator_02",
+        "revision_id": "rev_0001",
+        "timestamp_utc": "2026-09-21T09:45:00Z"
+      },
+      {
+        "delta_summary": "Refined sign 2 boundaries: hold release prior to rearticulation transition (frame 42, -1f)",
+        "new_state": "sign_0002 start=31, end=42",
+        "previous_state": "sign_0002 start=31, end=43",
+        "rationale": "Kinematic velocity curves confirm hold stability through frame 42, with transition inflection commencing at frame 43 (velocity spikes to 0.620 units/s).",
+        "reviewer_id": "annotator_02",
+        "revision_id": "rev_0002",
+        "timestamp_utc": "2026-09-21T09:45:00Z"
+      },
+      {
+        "delta_summary": "Refined sign 3 boundaries: onset at velocity drop (frame 50, +1f), hold release prior to rotational transition (frame 55, -1f)",
+        "new_state": "sign_0003 start=50, end=55",
+        "previous_state": "sign_0003 start=49, end=56",
+        "rationale": "Hand posture stabilizes at frame 50 (velocity drops to 0.216 units/s) and holds through frame 55 prior to rotational trajectory at frame 56.",
+        "reviewer_id": "annotator_02",
+        "revision_id": "rev_0003",
+        "timestamp_utc": "2026-09-21T09:45:00Z"
+      },
+      {
+        "delta_summary": "Refined sign 4 boundaries: onset at K-handshape stabilization (frame 71, +1f)",
+        "new_state": "sign_0004 start=71, end=75",
+        "previous_state": "sign_0004 start=70, end=75",
+        "rationale": "Horizontal index posture achieves stable orientation at frame 71 and holds through frame 75 prior to transition at frame 76.",
+        "reviewer_id": "annotator_02",
+        "revision_id": "rev_0004",
+        "timestamp_utc": "2026-09-21T09:45:00Z"
+      },
+      {
+        "delta_summary": "Refined sign 5 boundaries: hold release prior to resting egress inflection (frame 82, -1f)",
+        "new_state": "sign_0005 start=79, end=82",
+        "previous_state": "sign_0005 start=79, end=83",
+        "rationale": "Velocity stabilization confirms brief hold through frame 82 prior to egress trajectory commencing at frame 83.",
+        "reviewer_id": "annotator_02",
+        "revision_id": "rev_0005",
+        "timestamp_utc": "2026-09-21T09:45:00Z"
+      }
+    ],
+    "schema_version": "1.1.0",
+    "source_clip_id": "C-S008-SES01-CLIP001",
+    "source_clip_sha256": "ab4ef36ee7977a81d833037ef18df56a7775d68aacf58cfbe666289587b902b9"
+  },
+  "sequence_id": "C-S008-SES01-CLIP001",
+  "session_id": "SES01",
+  "sign_events": [
+    {
+      "annotation_source": "INDEPENDENT_AUDIT",
+      "clip_id": "C-S008-SES01-CLIP001",
+      "end_frame": 27,
+      "end_timestamp_ms": 900.0,
+      "hold_duration_ms": 433.33,
+      "label": "[UNASSIGNED]",
+      "qc_status": "VERIFIED_CONSENSUS",
+      "sign_id": "sign_0001",
+      "start_frame": 15,
+      "start_timestamp_ms": 500.0
+    },
+    {
+      "annotation_source": "INDEPENDENT_AUDIT",
+      "clip_id": "C-S008-SES01-CLIP001",
+      "end_frame": 42,
+      "end_timestamp_ms": 1400.0,
+      "hold_duration_ms": 400.0,
+      "label": "[UNASSIGNED]",
+      "qc_status": "VERIFIED_CONSENSUS",
+      "sign_id": "sign_0002",
+      "start_frame": 31,
+      "start_timestamp_ms": 1033.33
+    },
+    {
+      "annotation_source": "INDEPENDENT_AUDIT",
+      "clip_id": "C-S008-SES01-CLIP001",
+      "end_frame": 55,
+      "end_timestamp_ms": 1833.33,
+      "hold_duration_ms": 200.0,
+      "label": "[UNASSIGNED]",
+      "qc_status": "VERIFIED_CONSENSUS",
+      "sign_id": "sign_0003",
+      "start_frame": 50,
+      "start_timestamp_ms": 1666.67
+    },
+    {
+      "annotation_source": "INDEPENDENT_AUDIT",
+      "clip_id": "C-S008-SES01-CLIP001",
+      "end_frame": 75,
+      "end_timestamp_ms": 2500.0,
+      "hold_duration_ms": 166.67,
+      "label": "[UNASSIGNED]",
+      "qc_status": "VERIFIED_CONSENSUS",
+      "sign_id": "sign_0004",
+      "start_frame": 71,
+      "start_timestamp_ms": 2366.67
+    },
+    {
+      "annotation_source": "INDEPENDENT_AUDIT",
+      "clip_id": "C-S008-SES01-CLIP001",
+      "end_frame": 82,
+      "end_timestamp_ms": 2733.33,
+      "hold_duration_ms": 133.33,
+      "label": "[UNASSIGNED]",
+      "qc_status": "VERIFIED_CONSENSUS",
+      "sign_id": "sign_0005",
+      "start_frame": 79,
+      "start_timestamp_ms": 2633.33
+    }
+  ],
+  "signer_id": "C-S008",
+  "total_duration_ms": 4033.333333333333,
+  "total_frames": 121,
+  "transitions": [
+    {
+      "clip_id": "C-S008-SES01-CLIP001",
+      "duration_ms": 333.33,
+      "end_frame": 14,
+      "end_timestamp_ms": 466.67,
+      "preceding_label": null,
+      "preceding_sign_id": null,
+      "review_metadata": null,
+      "start_frame": 5,
+      "start_timestamp_ms": 166.67,
+      "succeeding_label": "[UNASSIGNED]",
+      "succeeding_sign_id": "sign_0001",
+      "transition_id": "trans_0001",
+      "transition_qc_state": "VALID",
+      "transition_type": "ENTRY_FROM_REST"
+    },
+    {
+      "clip_id": "C-S008-SES01-CLIP001",
+      "duration_ms": 100.0,
+      "end_frame": 30,
+      "end_timestamp_ms": 1000.0,
+      "preceding_label": "[UNASSIGNED]",
+      "preceding_sign_id": "sign_0001",
+      "review_metadata": null,
+      "start_frame": 28,
+      "start_timestamp_ms": 933.33,
+      "succeeding_label": "[UNASSIGNED]",
+      "succeeding_sign_id": "sign_0002",
+      "transition_id": "trans_0002",
+      "transition_qc_state": "VALID",
+      "transition_type": "INTER_SIGN"
+    },
+    {
+      "clip_id": "C-S008-SES01-CLIP001",
+      "duration_ms": 233.33,
+      "end_frame": 49,
+      "end_timestamp_ms": 1633.33,
+      "preceding_label": "[UNASSIGNED]",
+      "preceding_sign_id": "sign_0002",
+      "review_metadata": null,
+      "start_frame": 43,
+      "start_timestamp_ms": 1433.33,
+      "succeeding_label": "[UNASSIGNED]",
+      "succeeding_sign_id": "sign_0003",
+      "transition_id": "trans_0003",
+      "transition_qc_state": "VALID",
+      "transition_type": "INTER_SIGN"
+    },
+    {
+      "clip_id": "C-S008-SES01-CLIP001",
+      "duration_ms": 500.0,
+      "end_frame": 70,
+      "end_timestamp_ms": 2333.33,
+      "preceding_label": "[UNASSIGNED]",
+      "preceding_sign_id": "sign_0003",
+      "review_metadata": null,
+      "start_frame": 56,
+      "start_timestamp_ms": 1866.67,
+      "succeeding_label": "[UNASSIGNED]",
+      "succeeding_sign_id": "sign_0004",
+      "transition_id": "trans_0004",
+      "transition_qc_state": "VALID",
+      "transition_type": "INTER_SIGN"
+    },
+    {
+      "clip_id": "C-S008-SES01-CLIP001",
+      "duration_ms": 100.0,
+      "end_frame": 78,
+      "end_timestamp_ms": 2600.0,
+      "preceding_label": "[UNASSIGNED]",
+      "preceding_sign_id": "sign_0004",
+      "review_metadata": null,
+      "start_frame": 76,
+      "start_timestamp_ms": 2533.33,
+      "succeeding_label": "[UNASSIGNED]",
+      "succeeding_sign_id": "sign_0005",
+      "transition_id": "trans_0005",
+      "transition_qc_state": "VALID",
+      "transition_type": "INTER_SIGN"
+    },
+    {
+      "clip_id": "C-S008-SES01-CLIP001",
+      "duration_ms": 333.33,
+      "end_frame": 92,
+      "end_timestamp_ms": 3066.67,
+      "preceding_label": "[UNASSIGNED]",
+      "preceding_sign_id": "sign_0005",
+      "review_metadata": null,
+      "start_frame": 83,
+      "start_timestamp_ms": 2766.67,
+      "succeeding_label": null,
+      "succeeding_sign_id": null,
+      "transition_id": "trans_0006",
+      "transition_qc_state": "VALID",
+      "transition_type": "EXIT_TO_REST"
+    }
+  ],
+  "video_sha256": "ab4ef36ee7977a81d833037ef18df56a7775d68aacf58cfbe666289587b902b9"
+}
