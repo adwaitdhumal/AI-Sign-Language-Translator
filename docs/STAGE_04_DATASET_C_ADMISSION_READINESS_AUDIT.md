@@ -197,7 +197,7 @@ To avoid arbitrary numbers, the required collection volume is derived mathematic
 3. **Derived Full Expansion Planning Volume:**
    17\text{ sessions} \times 6\text{ clips/session} = \mathbf{102\text{ clips}}
 4. **Phased Core Cohort Option (PLANNING ASSUMPTION):**
-   If external governance prioritizes an initial 4-signer core cohort for early admission review:
+   If the Project Owner prioritizes an initial 4-signer core cohort for early admission review:
    4\text{ signers} \times 3\text{ sessions} = 12\text{ sessions} \times 6\text{ clips/session} = \mathbf{72\text{ clips}}
 
 ---
@@ -244,11 +244,21 @@ This section provides the corrected minimum collection plan required to close al
 * **Rest Buffer Margin (WORKING COLLECTION POLICY):** Tiered kinematic margin ($\\ge 300$ ms stationary + $\\ge 150$ ms transition = $\\ge 450$ ms total).
 * **Tracking & Frame Accounting (FROZEN REQUIREMENT):** MediaPipe confidence $\\ge 0.80$ on $\\ge 95\%$ active frames; 100% frames accounted for in Tier 1.
 
-### 10.2 Admission Dependencies vs. M9 Dependencies
+### 10.2 Governance Authorization Model & Admission Gate Dependencies
+
+#### Governance Model
+**Project Owner authorization through the controlled milestone workflow is the required authorization for any future Dataset C collection, disposition mutation, or admission action. No separate external governance authorization is required.**
+
+The project enforces strict separation of concerns across lifecycle phases:
+\\text{Planning} \\neq \\text{Authorization} \\neq \\text{Execution} \\neq \\text{Admission}
+* **Planning (This Audit):** Establishes technical, empirical, and mathematical readiness criteria only. **Zero collection is authorized by this audit.** Technical readiness does not imply or grant authorization.
+* **Authorization:** Requires explicit Project Owner authorization through a dedicated milestone directive before any hardware, collection, or state mutation commences.
+* **Execution:** Physical execution under strict technical QC and prompt-ledger fail-closed invariants.
+* **Admission:** Formal Dataset C Admission Review prior to model training pool ingestion.
 
 | Milestone Gate | Prerequisite Conditions (Must Be True Before Gate Execution) |
 | :--- | :--- |
-| **Before Dataset C Admission Review** | 1. External governance authorization for session dispositions (SES01, SES02, SES03).<br>2. Resolution of semantic ground truth for candidate data.<br>3. Successful technical QC on all candidate clips.<br>4. Multi-pass annotation consensus ($\\text{tIoU} \\ge 0.80$, $\\kappa \\ge 0.90$). |
+| **Before Dataset C Admission Review** | 1. Project Owner authorization through the controlled milestone workflow for session dispositions (SES01, SES02, SES03) and admission scope.<br>2. Resolution of semantic ground truth for candidate data.<br>3. Successful technical QC on all candidate clips.<br>4. Multi-pass annotation consensus ($\\text{tIoU} \\ge 0.80$, $\\kappa \\ge 0.90$). |
 | **Before Milestone 9 Initiation** | 1. Formal admission of Dataset C into project training pool.<br>2. Compliance with $\\ge 8$-signer expansion cohort.<br>3. Compliance with $\\ge 3$-session collection protocol.<br>4. 100% verified semantic ground truth across all training/evaluation events.<br>5. Formal assignment of leak-free 5/1/2 signer partition. |
 
 ---
@@ -292,7 +302,7 @@ Dataset C remains strictly **PENDING_ADMISSION** and Milestone 9 remains **NOT_S
 The Target Ledger protocol validated in M8-I provides the required technical and architectural solution to guarantee semantic ground truth before video capture. Executing the 17-session collection plan will systematically satisfy all session-independence, cohort-scale, and semantic requirements.
 
 ### Recommended Next Milestone Sequence:
-1. **Milestone 8-J:** Formalize external governance authorization for session dispositions (SES01, SES02, SES03).
+1. **Milestone 8-J:** Obtain Project Owner authorization for session dispositions (SES01, SES02, SES03).
 2. **Milestone 8-K:** Authorize and execute controlled 17-session Target Ledger continuous collection campaign.
 3. **Milestone 8-L:** Multi-pass dual annotation, Tier 1/2 serialization, and consensus verification.
 4. **Milestone 8-M:** Formal Dataset C Admission Review.
