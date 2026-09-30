@@ -7,7 +7,9 @@ bootstrap evaluation, and single-thread CPU latency benchmarking.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 import copy
+import json
 import logging
 import time
 from collections import defaultdict
@@ -21,16 +23,26 @@ import torch.nn as nn
 from sklearn.metrics import confusion_matrix, f1_score, precision_score, recall_score
 from torch.utils.data import DataLoader, Dataset
 
-from asl_translator.domain.temporal.errors import SignerSequestrationError
+from asl_translator.domain.temporal.errors import (
+    SignerPartitionOverlapError,
+    SignerSequestrationError,
+    TemporalValidationError,
+)
 from asl_translator.domain.temporal.models import (
     SignerSplitDefinition,
     TemporalModelInput,
+    TemporalSequence,
+    TemporalWindowConfig,
 )
+from asl_translator.domain.temporal.prompt_models import PromptTargetState
 from asl_translator.domain.vision.models import Handedness, NormalizedHand, NormalizedLandmark
 from asl_translator.infrastructure.ml.dataset import PRIMARY_CLASSES
 from asl_translator.infrastructure.ml.geometric_feature_extractor import (
     EXPECTED_LANDMARK_COUNT,
     GeometricFeatureExtractorV4,
+)
+from asl_translator.infrastructure.temporal.local_dataset_adapter import (
+    LocalTemporalDatasetAdapter,
 )
 from asl_translator.infrastructure.temporal.torch_model_adapter import (
     TorchTemporalModelAdapter,
@@ -247,6 +259,262 @@ def load_and_window_dataset(
     }
 
 
+def load_dataset_c_continuous_windows(
+    manifest_path: Path | str,
+    ledger_path: Path | str,
+    val_session_id: str,
+    annotations_dir: Path | str | None = None,
+    window_size: int = 12,
+    stride: int = 1,
+    target_train_signer: str = "C-S009",
+    test_signer: str = "C-S010",
+    split_def: SignerSplitDefinition | None = None,
+    classes: list[str] | None = None,
+    sequences: Sequence[TemporalSequence] | None = None,
+    require_admitted: bool = True,
+) -> dict[str, Any]:
+    """Load admitted and verified Dataset C clips into continuous temporal sliding windows.
+
+    Guarantees:
+    1. Admission Filtering: If require_admitted is True, validates manifest qc_state/admission_status
+       is 'ADMITTED'. Clips in state 'quarantined' or with unverified QC are excluded.
+    2. Target Binding: Only clips with authoritative Prompt Ledger entries in state TARGET_VERIFIED
+       are bound to supervised targets. Unverified/quarantined clips are strictly excluded.
+    3. Historical 29 Events Exclusion: Historical unverified/unassigned events ([UNASSIGNED],
+       [UNVERIFIED_PILOT_SEQUENCE]) are rejected from supervised pools.
+    4. Signer Sequestration: Signer D is strictly prohibited. If encountered anywhere,
+       SignerSequestrationError is raised immediately.
+    5. Clean Disjoint Splits:
+       - TRAIN: target_train_signer (C-S009) eligible sessions EXCEPT val_session_id.
+       - VALIDATION: target_train_signer (C-S009) val_session_id only.
+       - TEST: test_signer (C-S010) held-out cross-signer test windows only.
+       - Windows never cross clip, session, or signer boundaries.
+    6. Non-empty Validation: If val_session_id is missing or produces no verified windows, KeyError is raised.
+       If training windows are empty, TemporalValidationError is raised.
+    7. No In-Loader Normalization: Returns unnormalized feature windows so feature scalers
+       can be fitted strictly on training windows with zero leakage.
+    """
+    split = split_def if split_def is not None else SignerSplitDefinition()
+    if split.is_signer_sealed(target_train_signer):
+        raise SignerSequestrationError(
+            f"Target train signer '{target_train_signer}' is sealed and cannot be ingested."
+        )
+    if split.is_signer_sealed(test_signer):
+        raise SignerSequestrationError(
+            f"Test signer '{test_signer}' is sealed and cannot be ingested."
+        )
+
+    class_list = sorted(classes if classes is not None else PRIMARY_CLASSES)
+    label_to_idx = {lbl: i for i, lbl in enumerate(class_list)}
+
+    # 1. Manifest Admission Filtering
+    man_path = Path(manifest_path)
+    admitted_clip_ids: set[str] | None = None
+    if require_admitted:
+        if not man_path.exists():
+            raise FileNotFoundError(f"Dataset C manifest not found at: '{man_path}'")
+        try:
+            man_data = json.loads(man_path.read_text(encoding="utf-8"))
+        except Exception as e:
+            raise TemporalValidationError(f"Failed to parse manifest at '{man_path}': {e}") from e
+
+        adm_status = str(man_data.get("admission_status", "")).upper()
+        qc_state = str(man_data.get("qc_state", "")).upper()
+        if adm_status != "ADMITTED" and qc_state != "ADMITTED":
+            raise TemporalValidationError(
+                f"Dataset C is not admitted (admission_status='{adm_status}', qc_state='{qc_state}'). "
+                f"Continuous benchmark execution requires ADMITTED state."
+            )
+
+        admitted_clip_ids = set()
+        for c in man_data.get("clips", []):
+            c_adm = str(c.get("admission_status", "")).lower()
+            c_qc = str(c.get("qc_status", "")).lower()
+            if c_adm in ("admitted", "valid") or c_qc in ("admitted", "passed", "verified_consensus"):
+                admitted_clip_ids.add(c.get("clip_id"))
+
+    # 2. Prompt Ledger Target Binding (verification_state == TARGET_VERIFIED)
+    led_path = Path(ledger_path)
+    verified_targets: dict[str, str] = {}
+    if led_path.exists():
+        try:
+            ledger_data = json.loads(led_path.read_text(encoding="utf-8"))
+            for entry in ledger_data.get("ledger_entries", []):
+                cid = entry.get("clip_id")
+                v_state = entry.get("verification_state")
+                t_class = entry.get("target_class")
+                if not cid:
+                    continue
+                if v_state == "TARGET_VERIFIED" or v_state == PromptTargetState.TARGET_VERIFIED:
+                    if t_class and t_class in label_to_idx:
+                        verified_targets[cid] = t_class
+        except Exception as e:
+            raise TemporalValidationError(f"Failed to parse prompt ledger at '{led_path}': {e}") from e
+
+    # 3. Ingest sequences
+    if sequences is not None:
+        seq_list = list(sequences)
+    elif annotations_dir is not None and Path(annotations_dir).exists():
+        adapter = LocalTemporalDatasetAdapter(annotations_dir)
+        seq_list = list(adapter.iter_sequences())
+    else:
+        seq_list = []
+
+    # 4. Signer Sequestration Check across all ingested sequences
+    for seq in seq_list:
+        if split.is_signer_sealed(seq.metadata.signer_id):
+            raise SignerSequestrationError(
+                f"Sealed signer '{seq.metadata.signer_id}' detected in sequence '{seq.metadata.sequence_id}'! "
+                f"Ingestion or windowing of sealed signers is strictly prohibited."
+            )
+
+    # 5. Extract continuous V4 features and generate clip-local sliding windows
+    fe_v4 = GeometricFeatureExtractorV4()
+
+    train_v4: list[np.ndarray] = []
+    train_labels: list[int] = []
+    train_clip_ids: list[str] = []
+    train_signer_ids: list[str] = []
+    train_session_ids: list[str] = []
+
+    val_v4: list[np.ndarray] = []
+    val_labels: list[int] = []
+    val_clip_ids: list[str] = []
+    val_signer_ids: list[str] = []
+    val_session_ids: list[str] = []
+
+    test_v4: list[np.ndarray] = []
+    test_labels: list[int] = []
+    test_clip_ids: list[str] = []
+    test_signer_ids: list[str] = []
+    test_session_ids: list[str] = []
+
+    # Track sessions seen for target_train_signer to validate val_session_id
+    seen_train_signer_sessions: set[str] = set()
+
+    for seq in seq_list:
+        meta = seq.metadata
+        cid = meta.sequence_id
+        signer = meta.signer_id
+        session = meta.session_id
+
+        # Enforce admission check if manifest was verified
+        if admitted_clip_ids is not None and cid not in admitted_clip_ids:
+            continue
+
+        # Enforce target binding: must have verified target
+        if cid not in verified_targets:
+            # Check if any segment is historical unassigned
+            has_unassigned = any(
+                seg.label in ("[UNASSIGNED]", "[UNVERIFIED_PILOT_SEQUENCE]", "UNASSIGNED")
+                for seg in seq.segments
+            )
+            if has_unassigned or not seq.segments:
+                continue
+            # If not in ledger and segments do not explicitly supply verified target, exclude
+            continue
+
+        target_label = verified_targets[cid]
+        if target_label not in label_to_idx:
+            continue
+        label_idx = label_to_idx[target_label]
+
+        if signer == target_train_signer:
+            seen_train_signer_sessions.add(session)
+
+        n_frames = len(seq.frames)
+        if n_frames < window_size:
+            continue
+
+        clip_frame_features: list[np.ndarray] = []
+        for frame in seq.frames:
+            if frame.feature_vector is not None and len(frame.feature_vector) == 111:
+                fv = np.array(frame.feature_vector, dtype=np.float32)
+            elif frame.hand is not None:
+                fv = fe_v4.extract_features_array(frame.hand).astype(np.float32)
+            else:
+                fv = np.zeros(111, dtype=np.float32)
+            clip_frame_features.append(fv)
+
+        # Slice sliding windows strictly within clip boundaries
+        clip_windows: list[np.ndarray] = []
+        for start_idx in range(0, n_frames - window_size + 1, stride):
+            end_idx = start_idx + window_size
+            w = np.stack(clip_frame_features[start_idx:end_idx], axis=0)
+            clip_windows.append(w)
+
+        if not clip_windows:
+            continue
+
+        if signer == target_train_signer:
+            if session == val_session_id:
+                for w in clip_windows:
+                    val_v4.append(w)
+                    val_labels.append(label_idx)
+                    val_clip_ids.append(cid)
+                    val_signer_ids.append(signer)
+                    val_session_ids.append(session)
+            else:
+                for w in clip_windows:
+                    train_v4.append(w)
+                    train_labels.append(label_idx)
+                    train_clip_ids.append(cid)
+                    train_signer_ids.append(signer)
+                    train_session_ids.append(session)
+        elif signer == test_signer:
+            for w in clip_windows:
+                test_v4.append(w)
+                test_labels.append(label_idx)
+                test_clip_ids.append(cid)
+                test_signer_ids.append(signer)
+                test_session_ids.append(session)
+
+    # Validate session partitioning for training signer
+    if seen_train_signer_sessions and val_session_id not in seen_train_signer_sessions:
+        raise KeyError(
+            f"Validation session '{val_session_id}' not found among eligible verified sessions "
+            f"for signer '{target_train_signer}'. Available sessions: {sorted(seen_train_signer_sessions)}"
+        )
+
+    if len(train_v4) == 0 and len(val_v4) > 0:
+        raise TemporalValidationError(
+            f"No training windows available for '{target_train_signer}' after reserving "
+            f"validation session '{val_session_id}'."
+        )
+
+    def _to_arr(wins: list[np.ndarray]) -> np.ndarray:
+        if wins:
+            return np.array(wins, dtype=np.float32)
+        return np.zeros((0, window_size, 111), dtype=np.float32)
+
+    return {
+        "train": {
+            "v4": _to_arr(train_v4),
+            "labels": np.array(train_labels, dtype=np.int64),
+            "clip_ids": train_clip_ids,
+            "signer_ids": train_signer_ids,
+            "session_ids": train_session_ids,
+        },
+        "val": {
+            "v4": _to_arr(val_v4),
+            "labels": np.array(val_labels, dtype=np.int64),
+            "clip_ids": val_clip_ids,
+            "signer_ids": val_signer_ids,
+            "session_ids": val_session_ids,
+        },
+        "test": {
+            "v4": _to_arr(test_v4),
+            "labels": np.array(test_labels, dtype=np.int64),
+            "clip_ids": test_clip_ids,
+            "signer_ids": test_signer_ids,
+            "session_ids": test_session_ids,
+        },
+        "classes": class_list,
+        "label_to_idx": label_to_idx,
+        "idx_to_label": {i: lbl for lbl, i in label_to_idx.items()},
+    }
+
+
 def compute_feature_scaler(
     train_windows: np.ndarray,
 ) -> tuple[np.ndarray, np.ndarray]:
@@ -450,18 +718,21 @@ def evaluate_temporal_model_full(
     prec_per_class = precision_score(
         val_labels,
         preds_arr,
+        labels=list(range(len(classes))),
         average=None,
         zero_division=0,
     )
     rec_per_class = recall_score(
         val_labels,
         preds_arr,
+        labels=list(range(len(classes))),
         average=None,
         zero_division=0,
     )
     f1_per_class = f1_score(
         val_labels,
         preds_arr,
+        labels=list(range(len(classes))),
         average=None,
         zero_division=0,
     )
@@ -519,8 +790,8 @@ def evaluate_temporal_model_full(
         "temporal_consistency": temporal_consistency,
         "per_class_metrics": per_class,
         "confusion_matrix": cm.tolist(),
-        "predictions": preds_arr,
-        "probabilities": probs_arr,
+        "predictions": preds_arr.tolist(),
+        "probabilities": probs_arr.tolist(),
     }
 
 

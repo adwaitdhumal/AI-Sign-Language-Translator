@@ -5,10 +5,14 @@ from __future__ import annotations
 import inspect
 import pytest
 
-from asl_translator.application.services.temporal_split import TemporalSplitService
+from asl_translator.application.services.temporal_split import (
+    TemporalSplitService,
+    split_train_sequences_by_session,
+)
 from asl_translator.domain.temporal.errors import (
     SignerPartitionOverlapError,
     SignerSequestrationError,
+    TemporalValidationError,
 )
 from asl_translator.domain.temporal.models import (
     SignerPartition,
@@ -121,3 +125,131 @@ def test_temporal_split_service_rejects_overlapping_partitions() -> None:
 
     with pytest.raises(SignerPartitionOverlapError):
         service.split_sequences(sequences, split_def)
+
+
+def _make_seq_with_session(signer: str, session: str, seq_id: str) -> TemporalSequenceMetadata:
+    return TemporalSequenceMetadata(
+        signer_id=signer,
+        session_id=session,
+        sequence_id=seq_id,
+        total_frames=50,
+        fps=30.0,
+    )
+
+
+def test_split_train_sequences_by_session_success() -> None:
+    """C-S009 sequences are correctly partitioned into train and validation by session."""
+    sequences = [
+        _make_seq_with_session("C-S009", "SES01", "clip1"),
+        _make_seq_with_session("C-S009", "SES01", "clip2"),
+        _make_seq_with_session("C-S009", "SES02", "clip3"),
+        _make_seq_with_session("C-S009", "SES03", "clip4"),
+    ]
+
+    train_seqs, val_seqs = split_train_sequences_by_session(
+        sequences=sequences,
+        val_session_id="SES03",
+        target_signer="C-S009",
+    )
+
+    assert len(train_seqs) == 3
+    assert len(val_seqs) == 1
+    assert {s.sequence_id for s in train_seqs} == {"clip1", "clip2", "clip3"}
+    assert {s.sequence_id for s in val_seqs} == {"clip4"}
+
+    # Verify session disjointness
+    train_sessions = {s.session_id for s in train_seqs}
+    val_sessions = {s.session_id for s in val_seqs}
+    assert train_sessions == {"SES01", "SES02"}
+    assert val_sessions == {"SES03"}
+    assert not (train_sessions & val_sessions)
+
+
+def test_split_train_sequences_by_session_missing_val_session() -> None:
+    """Non-existent validation session must raise KeyError."""
+    sequences = [
+        _make_seq_with_session("C-S009", "SES01", "clip1"),
+        _make_seq_with_session("C-S009", "SES02", "clip2"),
+    ]
+    with pytest.raises(KeyError, match="Validation session 'SES99' not found"):
+        split_train_sequences_by_session(
+            sequences=sequences,
+            val_session_id="SES99",
+            target_signer="C-S009",
+        )
+
+
+def test_split_train_sequences_by_session_empty_train_raises() -> None:
+    """Carving all sequences into validation leaves empty train, raising TemporalValidationError."""
+    sequences = [
+        _make_seq_with_session("C-S009", "SES03", "clip1"),
+        _make_seq_with_session("C-S009", "SES03", "clip2"),
+    ]
+    with pytest.raises(TemporalValidationError, match="No training sequences remain"):
+        split_train_sequences_by_session(
+            sequences=sequences,
+            val_session_id="SES03",
+            target_signer="C-S009",
+        )
+
+
+def test_split_train_sequences_by_session_rejects_foreign_signer() -> None:
+    """Passing non-target signers (e.g. C-S010) must be rejected."""
+    sequences = [
+        _make_seq_with_session("C-S009", "SES01", "clip1"),
+        _make_seq_with_session("C-S010", "SES01", "clip2"),
+    ]
+    with pytest.raises(TemporalValidationError, match="expected signer 'C-S009'"):
+        split_train_sequences_by_session(
+            sequences=sequences,
+            val_session_id="SES01",
+            target_signer="C-S009",
+        )
+
+
+def test_split_train_sequences_by_session_rejects_sealed_signer_d() -> None:
+    """Sequestered Signer D must raise SignerSequestrationError."""
+    sequences = [
+        _make_seq_with_session("C-S009", "SES01", "clip1"),
+        _make_seq_with_session("D", "SES01", "clip_sealed"),
+    ]
+    with pytest.raises(SignerSequestrationError, match="strictly sealed"):
+        split_train_sequences_by_session(
+            sequences=sequences,
+            val_session_id="SES01",
+            target_signer="C-S009",
+        )
+
+
+def test_partition_sequences_with_session_val_integration() -> None:
+    """Full integration partition with C-S009 train/val and C-S010 test."""
+    split_def = SignerSplitDefinition(
+        train_signers=frozenset({"C-S009"}),
+        val_signers=frozenset(),
+        test_signers=frozenset({"C-S010"}),
+        sealed_signers=frozenset({"D"}),
+    )
+
+    sequences = [
+        _make_seq_with_session("C-S009", "SES01", "clip1"),
+        _make_seq_with_session("C-S009", "SES02", "clip2"),
+        _make_seq_with_session("C-S009", "SES03", "clip3"),
+        _make_seq_with_session("C-S010", "SES01", "test_clip1"),
+    ]
+
+    service = TemporalSplitService()
+    partitioned = service.partition_sequences_with_session_val(
+        sequences=sequences,
+        split_def=split_def,
+        val_session_id="SES03",
+        target_train_signer="C-S009",
+    )
+
+    assert len(partitioned[SignerPartition.TRAIN]) == 2
+    assert len(partitioned[SignerPartition.VALIDATION]) == 1
+    assert len(partitioned[SignerPartition.TEST]) == 1
+
+    assert {s.sequence_id for s in partitioned[SignerPartition.TRAIN]} == {"clip1", "clip2"}
+    assert {s.sequence_id for s in partitioned[SignerPartition.VALIDATION]} == {"clip3"}
+    assert {s.sequence_id for s in partitioned[SignerPartition.TEST]} == {"test_clip1"}
+
