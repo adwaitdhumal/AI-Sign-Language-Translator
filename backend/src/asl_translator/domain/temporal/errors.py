@@ -156,3 +156,27 @@ class AdmissionGatingError(TemporalDomainError):
 
 class UnauthorizedAdmissionMutationError(AdmissionGatingError):
     """Raised when an unauthorized attempt is made to mutate manifest admission status."""
+
+
+class PromptLedgerError(TemporalDomainError):
+    """Base exception for all prompt and target ledger domain errors."""
+
+
+class InvalidTargetClassError(PromptLedgerError, TemporalValidationError):
+    """Raised when an assigned target class is not in the approved static ASL vocabulary."""
+
+
+class InvalidPromptStateTransitionError(PromptLedgerError):
+    """Raised when an illegal lifecycle transition is attempted on a prompt target record."""
+
+
+class DuplicatePromptIdError(PromptLedgerError):
+    """Raised when a duplicate prompt identifier is detected."""
+
+
+class MissingPromptLinkageError(PromptLedgerError):
+    """Raised when a video take or sign event cannot be linked to an authoritative prompt."""
+
+
+class ConflictingPromptTargetError(PromptLedgerError):
+    """Raised when multiple conflicting targets are assigned to a take or disagreement occurs."""

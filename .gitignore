@@ -1,4 +1,4 @@
-﻿# Python
+# Python
 __pycache__/
 *.py[cod]
 *$py.class
@@ -34,6 +34,7 @@ node_modules/
 dist/
 dist-ssr/
 *.local
+*.tsbuildinfo
 
 # Environment variables
 .env
@@ -45,3 +46,18 @@ dist-ssr/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Dataset, Archives, Checkpoints & ML Artifacts
+*.parquet
+*.parquet.tmp
+*.tar.bz2
+*.tar.gz
+*.tar
+*.joblib
+*.checkpoint*
+*.pt
+data/
+backend/data/
+models/
+backend/models/
+

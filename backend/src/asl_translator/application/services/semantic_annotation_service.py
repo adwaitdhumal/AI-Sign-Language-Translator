@@ -37,6 +37,8 @@ from asl_translator.domain.temporal.consensus import (
     DualPassConsensus,
     evaluate_dual_pass_agreement,
 )
+from asl_translator.domain.temporal.errors import MissingPromptLinkageError
+from asl_translator.domain.temporal.prompt_models import PromptTargetRecord
 from asl_translator.infrastructure.ml.temporal.annotation_repository import (
     FileSystemAnnotationRepository,
 )
@@ -184,6 +186,76 @@ class SemanticAnnotationService:
 
         validate_tier4_sequence_annotation(seq, frame_records)
         return seq, frame_records
+
+    def create_target_labeled_annotation(
+        self,
+        prompt_record: PromptTargetRecord,
+        total_frames: int,
+        nominal_fps: float,
+        sign_events: Sequence[Tier2SignEvent],
+        transitions: Sequence[Tier3Transition],
+        primary_annotator_id: str = "primary_annotator",
+        notes: str = "",
+        created_at_utc: str | None = None,
+    ) -> tuple[Tier4SequenceAnnotation, tuple[Tier1FrameRecord, ...]]:
+        """Create an authoritative semantic annotation bound directly to a Prompt/Target Ledger record.
+
+        GOVERNANCE INVARIANT:
+        The prompt record must be in state TARGET_VERIFIED.
+        Unverified, assigned, performed, rejected, or conflicting prompt targets FAIL CLOSED.
+        """
+        if not prompt_record.is_verified:
+            raise MissingPromptLinkageError(
+                f"Cannot create semantic annotation from prompt '{prompt_record.prompt_id}' "
+                f"in state '{prompt_record.verification_state.value}'. Must be TARGET_VERIFIED."
+            )
+
+        if not prompt_record.clip_id:
+            raise MissingPromptLinkageError(
+                f"Prompt '{prompt_record.prompt_id}' has no bound clip_id."
+            )
+
+        if not prompt_record.raw_video_sha256:
+            raise MissingPromptLinkageError(
+                f"Prompt '{prompt_record.prompt_id}' has no bound raw_video_sha256."
+            )
+
+        # Update sign event labels matching prompt target
+        labeled_events: list[Tier2SignEvent] = []
+        for ev in sign_events:
+            if prompt_record.sign_event_id is None or ev.sign_id == prompt_record.sign_event_id:
+                labeled_ev = Tier2SignEvent(
+                    sign_id=ev.sign_id,
+                    clip_id=prompt_record.clip_id,
+                    label=prompt_record.target_class,
+                    start_frame=ev.start_frame,
+                    end_frame=ev.end_frame,
+                    start_timestamp_ms=ev.start_timestamp_ms,
+                    end_timestamp_ms=ev.end_timestamp_ms,
+                    hold_duration_ms=ev.hold_duration_ms,
+                    qc_status=ev.qc_status,
+                    annotation_source=f"PROMPT_LEDGER:{prompt_record.prompt_id}",
+                )
+                labeled_events.append(labeled_ev)
+            else:
+                labeled_events.append(ev)
+
+        lexical_target = prompt_record.lexical_target or UNVERIFIED_TARGET
+
+        return self.create_primary_annotation(
+            clip_id=prompt_record.clip_id,
+            signer_id=prompt_record.signer_id,
+            session_id=prompt_record.session_id,
+            video_sha256=prompt_record.raw_video_sha256,
+            total_frames=total_frames,
+            nominal_fps=nominal_fps,
+            sign_events=tuple(labeled_events),
+            transitions=transitions,
+            lexical_target=lexical_target,
+            primary_annotator_id=primary_annotator_id,
+            notes=notes or f"Derived from {prompt_record.prompt_id}",
+            created_at_utc=created_at_utc,
+        )
 
     def create_audit_annotation(
         self,
