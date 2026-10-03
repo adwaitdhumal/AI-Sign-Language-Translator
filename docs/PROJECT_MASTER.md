@@ -305,30 +305,30 @@ implementation" process.
   unchanged for users so far. Not a blocker.
 
 ## 9. ML Approach
-
+ 
 Implemented in Stage 3: A 107-dimensional deterministic geometric feature extractor
 (`infrastructure/ml/geometric_feature_extractor.py`) processes 21 normalized hand
 landmarks from Stage 2. It canonicalizes handedness (reflects $x$-coordinates for
 `LEFT` hands), computes 26 key pairwise Euclidean bone distances, 15 joint angle cosines
 (flexion joints + wrist-origin inter-finger MCP spreads), and 3 palm normal vector
 coordinates with degenerate fallback to $[0, 0, 1]$.
-
+ 
 A reproducible training and evaluation pipeline (`scripts/train_recognition_model.py`)
 supports four candidate architectures (Logistic Regression, SVC with RBF kernel and
 Platt calibration, Random Forest, and HistGradientBoosting), evaluated via 5-fold cross
 validation and scored against mandatory production thresholds (Macro F1 $\ge 0.90$, Worst
 Recall $\ge 0.80$, Latency $< 3.0\text{ ms}$, Size $< 25\text{ MB}$, Multiclass Brier
 Score $\le 0.15$). The Stage 3 Rejection Policy is strictly implemented.
-
+ 
 At inference time, `SklearnSignClassifierAdapter` evaluates calibrated confidence and
 ambiguity margins (`Settings.recognition_min_confidence = 0.70`, `recognition_min_margin = 0.15`),
 streaming predictions over `/ws/recognition`.
-
+ 
 ## 10. Dataset
-
+ 
 Dataset ingestion, schema validation, and signer-aware / stratified splitting are fully
 implemented in `infrastructure/ml/dataset.py`.
-
+ 
 Physical Dataset Status: In strict compliance with the Critical Dataset Rule, training
 data was not fabricated. The pipeline awaits a physical dataset CSV/Parquet file
 (e.g., public ASL static fingerspelling dataset placed at `data/asl_static_landmarks.parquet`
@@ -698,7 +698,43 @@ Stage 2 vars), `api/main.py` (+ WebSocket router), `pyproject.toml`
 - **Inspection CLI Tool (`scripts/inspect_temporal_dataset.py`):** CLI utility generating structured reports on frame rate, missing hand rate, interval distributions, transition pairs, and feasibility verdicts (`FEASIBLE_FOR_TEMPORAL_MODELING`, `UNFEASIBLE_MISSING_TRANSITIONS`). Includes `--synthetic-demo` mode for offline verification.
 - **Verification & Quality Assurance:** 21 new unit tests (208 total unit and integration tests passing across backend), 0 Ruff errors, 0 Black format errors, 0 Mypy strict errors. Stage 3 static recognition components and sequestered Signer D remain 100% untouched.
 
-## 19. Changelog
+## 19. Stage 5.2 Delivery Details (Real-Time Client-Side Vertical Slice & Speech)
+
+### Status
+`IMPLEMENTED & AUTOMATED VERIFICATION PASSED`
+*(Physical browser/device E2E pending environment availability)*
+
+### What Stage 5.2 Delivers
+- **WebSocket Client (`features/translation/liveWebSocketClient.ts`):** Focused TypeScript client implementing the full `/ws/live` protocol (`stream_input`, `session_control`, `ping`, `live_state`, `session_control_ack`, `pong`, `error`).
+- **Live Translation Session Hook (`features/translation/useLiveTranslationSession.ts`):** React hook orchestrating frame pacing (100 ms / 10 FPS), async in-flight overlap guard, connection lifecycle, landmark schema validation (21-point requirement), and error recovery.
+- **State Machine Resolver (`features/translation/stateResolver.ts`):** Deterministic presentation state resolver mapping stream events into the 8 required Stage 5.2 states (`IDLE`, `CAMERA_ACTIVE`, `HAND_DETECTED`, `ANALYZING`, `SIGN_RECOGNIZED`, `TRANSLATION_UPDATED`, `SPEAKING`, `ERROR`) with strict precedence.
+- **Translation Display (`features/translation/TranslationDisplay.tsx`):** UI component displaying translation text, partial/final indicators, validation states, active prediction labels, server turnaround latency, recent sign tokens, speaking indicator, and session reset.
+- **Live Session View (`features/translation/LiveSessionView.tsx`):** Integrated vertical slice component combining camera stream, landmark overlay, WebSocket live session, and translation display.
+- **Speech Service (`features/speech/`):** Decoupled `SpeechService` abstraction and `WebSpeechAdapter` implementing browser-native Web Speech API synthesis with consecutive duplicate suppression, utterance cancellation, and support detection.
+
+### Model Dependency & Known Limitations
+- The `/ws/live` backend runtime expects a trained static sign classifier artifact at `models/sign_classifier.joblib` (or `backend/models/sign_classifier.joblib`), configured via `Settings.recognition_model_path`.
+- In Stage 3, the Rejection Policy was enforced (`BLOCKED_THRESHOLDS_UNMET`), so no production classifier artifact was committed to Git (and `models/` is gitignored).
+- In a pristine checkout without this artifact on disk, the backend cleanly closes `/ws/live` with WebSocket code 1011 (`MODEL_UNAVAILABLE`). The frontend catches code 1011 and displays a user-friendly error banner without crashing.
+- Automated tests mock or inject `FakeClassifierAdapter`, ensuring 100% test reproducibility.
+
+### Verification Summary
+- **Frontend Automated Tests:** 8 test files, 49 tests passed (Vitest).
+- **Frontend Typecheck & Lint:** 0 TypeScript errors (`tsc -b --noEmit`), 0 ESLint errors/warnings (`eslint .`).
+- **Frontend Build:** Production bundle built successfully (`vite build`).
+- **Backend Regression Suite:** 19 Stage 4 temporal tests passed; 46 Stage 3 & Stage 5.1 tests passed (65 passed total).
+- **Backend Lint:** Ruff clean on live session endpoints and services.
+- **Physical Verification:** Physical webcam and audio verification NOT PERFORMED due to headless CI sandbox environment limitations.
+
+### Technical Debt
+- `LiveSessionView` is modularized in `features/translation/` and tested in isolation; the root `App.tsx` retains the Stage 2 demonstration shell to preserve baseline tests until Stage 5.3 UI integration.
+- Speech synthesis currently supports browser-native Web Speech API only; remote cloud TTS fallback is deferred.
+- Visual animations and motion transitions for presentation state changes are deferred to Stage 5.3 UI Polish & Motion Design.
+
+## 20. Changelog
+
+- **Stage 5.2** — Real-Time Client-Side Vertical Slice & Speech: Implemented frontend `/ws/live` WebSocket client, `useLiveTranslationSession` hook with 100 ms frame pacing and in-flight guard, deterministic 8-state presentation resolver, `TranslationDisplay` UI, `LiveSessionView` vertical slice, and `WebSpeechAdapter` with duplicate speech suppression. Automated verification: 49 frontend tests pass, 65 backend regression tests pass, TypeScript/ESLint/Ruff 0 errors. Physical E2E verification pending environment hardware availability. Model artifact dependency documented as existing Stage 3 limitation.
+- **Stage 5.1** — Unified Real-Time Session Engine: Implemented `/ws/live` WebSocket endpoint, per-client session isolation, Pydantic message schemas, and session lifecycle management.
 
 - **Stage 4** — Milestone 8-G (Dataset C Expansion & Collection Readiness Planning): Established comprehensive operational readiness plan (cohort expansion, session independence, 11-category repertoire matrix, capture standards, four-tier semantic annotation workflow, repeated-sign invariants, rest-buffer comparison, leakage-safe evaluation design, failure protocols, operator checklists, and admission readiness checklist). Zero data collected, zero annotations created, manifest bit-for-bit preserved (606a1348...), Dataset C strictly UNADMITTED; M9 not authorized.
 - **Stage 4** — Milestone 8-F (Dataset C Collection Protocol & Multi-Tier Annotation Tooling): Implemented CollectionWorkflowService (11 M7 continuous categories, speed/pause tiers, Signer D exclusion, duplicate SHA-256 detection), DatasetCDispositionService (SES01 quarantine, SES02 reject, SES03 candidate proposals; decoupled safety-locked manifest mutation), SemanticAnnotationService (4-tier multi-pass annotation, K=24 static manual alphabet, consensus arbitration, Parquet export), and CLI inspection tools. 188 unit/integration/governance tests pass. Dataset C remains strictly UNADMITTED; manifest bit-for-bit preserved (606a1348...); M9 not authorized.
