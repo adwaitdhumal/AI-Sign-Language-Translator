@@ -16,6 +16,11 @@ dependencies = [
     "opencv-python>=4.10,<5",
     "mediapipe>=0.10,<0.11",
     "numpy>=1.26,<3",
+    # Required as of Stage 3: static sign recognition pipeline.
+    "scikit-learn>=1.8,<2",
+    "joblib>=1.4,<2",
+    "pyarrow>=17.0",
+    "torch>=2.14.0",
 ]
 
 [project.optional-dependencies]
@@ -73,5 +78,14 @@ warn_unused_ignores = true
 warn_return_any = true
 
 [[tool.mypy.overrides]]
-module = ["cv2.*", "mediapipe.*"]
+module = ["cv2.*", "mediapipe.*", "sklearn.*", "joblib.*", "pyarrow.*"]
 ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+module = [
+    "asl_translator.infrastructure.ml.dataset",
+    "asl_translator.infrastructure.ml.dataset_extractor",
+    "tests.unit.infrastructure.ml.test_dataset_extractor",
+]
+disallow_untyped_calls = false
+

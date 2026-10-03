@@ -8,6 +8,8 @@ from asl_translator.domain.vision.models import (
     HandDetectionResult,
     Handedness,
     Landmark,
+    NormalizedHand,
+    NormalizedLandmark,
 )
 
 
@@ -36,3 +38,23 @@ def make_detection_result(hand_count: int = 1) -> HandDetectionResult:
     )
     metadata = FrameMetadata(width=640, height=480, timestamp_ms=0)
     return HandDetectionResult(hands=hands, frame_metadata=metadata)
+
+
+def make_normalized_hand(
+    handedness: Handedness = Handedness.RIGHT,
+    points: list[tuple[float, float, float]] | None = None,
+) -> NormalizedHand:
+    """Create a synthetic NormalizedHand for testing (labeled as synthetic test fixture)."""
+    if points is None:
+        from asl_translator.domain.vision.normalization import normalize_hand
+
+        detected = make_detected_hand(handedness=handedness)
+        return normalize_hand(detected)
+
+    landmarks = tuple(NormalizedLandmark(x, y, z) for x, y, z in points)
+    return NormalizedHand(landmarks=landmarks, handedness=handedness)
+
+
+def make_canonical_right_hand_landmarks() -> tuple[Landmark, ...]:
+    """Helper returning 21 synthetic right hand Landmark instances."""
+    return make_detected_hand(handedness=Handedness.RIGHT).landmarks

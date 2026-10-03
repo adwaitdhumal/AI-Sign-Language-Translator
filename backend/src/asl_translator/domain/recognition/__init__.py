@@ -1,4 +1,18 @@
-"""Domain models for sign recognition results and confidence scoring.
+"""Domain models and errors for sign recognition."""
 
-Populated in Stage 3 (Sign Recognition). Empty in Stage 1.
-"""
+from asl_translator.domain.recognition.errors import (
+    EmptyLandmarksError,
+    InsufficientSignersError,
+    InvalidFeatureVectorError,
+    RecognitionDomainError,
+)
+from asl_translator.domain.recognition.models import RecognitionResult, SignPrediction
+
+__all__ = [
+    "EmptyLandmarksError",
+    "InsufficientSignersError",
+    "InvalidFeatureVectorError",
+    "RecognitionDomainError",
+    "RecognitionResult",
+    "SignPrediction",
+]
