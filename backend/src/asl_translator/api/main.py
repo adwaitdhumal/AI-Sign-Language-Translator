@@ -13,19 +13,15 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from asl_translator.api.routes.health import router as health_router
+from asl_translator.api.websocket.live import router as live_router
+from asl_translator.api.websocket.recognition import router as recognition_router
 from asl_translator.api.websocket.vision_benchmark import router as vision_benchmark_router
 from asl_translator.config import get_settings
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-    """Application startup/shutdown hook.
-
-    Empty for now - this is the seam later stages will use to load the
-    trained recognition model once at startup (Stage 3) rather than
-    per-request, and to release any camera/model resources on shutdown.
-    """
-
+    """Application startup/shutdown hook."""
     yield
 
 
@@ -57,6 +53,8 @@ def create_app() -> FastAPI:
 
     app.include_router(health_router)
     app.include_router(vision_benchmark_router)
+    app.include_router(recognition_router)
+    app.include_router(live_router)
 
     return app
 

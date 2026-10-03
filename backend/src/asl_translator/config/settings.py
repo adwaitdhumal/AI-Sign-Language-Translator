@@ -33,6 +33,17 @@ class Settings(BaseSettings):
     environment: str = "development"
     debug: bool = True
 
+    @field_validator("debug", mode="before")
+    @classmethod
+    def _parse_debug(cls, value: object) -> bool:
+        if isinstance(value, str):
+            v = value.strip().lower()
+            if v in ("true", "1", "yes", "on", "debug"):
+                return True
+            if v in ("false", "0", "no", "off", "warn", "warning", "info", "error"):
+                return False
+        return bool(value)
+
     # CORS: comma-separated origins in the environment, e.g.
     # ASL_CORS_ORIGINS="http://localhost:5173,https://example.com"
     # Defaults to the local Vite dev server only - never "*" by default,
@@ -70,6 +81,29 @@ class Settings(BaseSettings):
     hand_landmarker_min_detection_confidence: float = 0.5
     hand_landmarker_min_presence_confidence: float = 0.5
     hand_landmarker_min_tracking_confidence: float = 0.5
+
+    # --- Stage 3: static sign recognition ---
+    recognition_model_path: Path = Path("models/sign_classifier.joblib")
+    recognition_min_confidence: float = 0.70
+    recognition_min_margin: float = 0.15
+    dataset_path: Path = Path("data/asl_static_landmarks.parquet")
+
+    @field_validator(
+        "hand_landmarker_model_path",
+        "recognition_model_path",
+        "dataset_path",
+        mode="after",
+    )
+    @classmethod
+    def _resolve_repo_paths(cls, path: Path) -> Path:
+        if not path.exists():
+            candidate = Path("backend") / path
+            if candidate.exists():
+                return candidate
+            candidate_parent = Path("..") / path
+            if candidate_parent.exists():
+                return candidate_parent
+        return path
 
 
 @lru_cache

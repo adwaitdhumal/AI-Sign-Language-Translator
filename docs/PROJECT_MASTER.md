@@ -13,7 +13,7 @@ stage rather than scattered across many small files.
 
 ## 2. Current Stage
 
-**Stage 3 of 6 — Static Sign & Fingerspelling Recognition — specification review gate (Current).**
+**Stage 3 of 6 — Static Sign & Fingerspelling Recognition — Candidate Evaluation Complete (Review Gate: Rejection Policy Enforced).**
 
 ## 3. Project Status
 
@@ -21,7 +21,7 @@ stage rather than scattered across many small files.
 |---|---|---|
 | 1 | Foundation + Architecture | Approved |
 | 2 | Computer Vision Pipeline | Approved |
-| 3 | Sign Recognition | Specification review gate (Current) |
+| 3 | Sign Recognition | Candidate Evaluation Complete (Rejection Policy Enforced) |
 | 4 | Translation Engine | Not started |
 | 5 | Real-Time Product Experience | Not started |
 | 6 | Production Release | Not started |
@@ -306,19 +306,33 @@ implementation" process.
 
 ## 9. ML Approach
 
-Not yet implemented (Stage 3). Planned approach: MediaPipe Hand Landmarker
-(Tasks API, `mp.tasks.vision.HandLandmarker` - confirmed as the current,
-non-deprecated interface, not the legacy `mp.solutions.hands` API) produces
-21 landmarks per detected hand; a normalization step makes them
-translation/scale/rotation-invariant; a scikit-learn classifier
-(SVM or gradient-boosted tree, to be decided empirically in Stage 3) maps
-the normalized feature vector to a static sign label with a confidence
-score. Scoped explicitly to static signs/fingerspelling - not a claim of
-complete ASL translation.
+Implemented in Stage 3: A 107-dimensional deterministic geometric feature extractor
+(`infrastructure/ml/geometric_feature_extractor.py`) processes 21 normalized hand
+landmarks from Stage 2. It canonicalizes handedness (reflects $x$-coordinates for
+`LEFT` hands), computes 26 key pairwise Euclidean bone distances, 15 joint angle cosines
+(flexion joints + wrist-origin inter-finger MCP spreads), and 3 palm normal vector
+coordinates with degenerate fallback to $[0, 0, 1]$.
+
+A reproducible training and evaluation pipeline (`scripts/train_recognition_model.py`)
+supports four candidate architectures (Logistic Regression, SVC with RBF kernel and
+Platt calibration, Random Forest, and HistGradientBoosting), evaluated via 5-fold cross
+validation and scored against mandatory production thresholds (Macro F1 $\ge 0.90$, Worst
+Recall $\ge 0.80$, Latency $< 3.0\text{ ms}$, Size $< 25\text{ MB}$, Multiclass Brier
+Score $\le 0.15$). The Stage 3 Rejection Policy is strictly implemented.
+
+At inference time, `SklearnSignClassifierAdapter` evaluates calibrated confidence and
+ambiguity margins (`Settings.recognition_min_confidence = 0.70`, `recognition_min_margin = 0.15`),
+streaming predictions over `/ws/recognition`.
 
 ## 10. Dataset
 
-Not yet collected or chosen. This is a Stage 3 concern.
+Dataset ingestion, schema validation, and signer-aware / stratified splitting are fully
+implemented in `infrastructure/ml/dataset.py`.
+
+Physical Dataset Status: In strict compliance with the Critical Dataset Rule, training
+data was not fabricated. The pipeline awaits a physical dataset CSV/Parquet file
+(e.g., public ASL static fingerspelling dataset placed at `data/asl_static_landmarks.parquet`
+or specified via `--dataset-path`). Synthetic fixtures are strictly isolated to automated tests.
 
 ## 11. Testing Strategy
 
@@ -650,10 +664,49 @@ Stage 2 vars), `api/main.py` (+ WebSocket router), `pyproject.toml`
   dependencies) - intentional restraint per Part 12, but means those
   two packages are still unused two stages in.
 
-## 17. Changelog
+## 17. Stage 3 Delivery & Evaluation Details
+
+### What Stage 3 delivers
+- **Domain Layer (`domain/recognition/`):** Pure Python domain entities (`SignPrediction`, `RecognitionResult`) and domain errors (`RecognitionDomainError`, `InvalidFeatureVectorError`, `EmptyLandmarksError`, `InsufficientSignersError`).
+- **Feature Extractor:** 107-dimensional geometric feature extractor (`infrastructure/ml/geometric_feature_extractor.py`) implementing handedness canonicalization, pairwise bone distances, joint angle cosines with zero-norm fallbacks, and palm normal vector calculation.
+- **Dataset Ingestion & Extraction:** Complete processing of the Pugeault & Bowden ASL Finger Spelling Dataset (`fingerspelling5`, Dataset A) producing 60,000 samples across 24 classes (A-Y excl. J/Z) and 5 signers (A-E) saved to `data/asl_static_landmarks.parquet` (67 columns, 0 detection/normalization failures).
+- **Vocabulary-Constrained Signer-Aware Split:** Dynamic coverage classification routing partial-coverage Signer E to Train and partitioning full-coverage Signers A, B, C, D with 0 signer overlap: Train = {A, C, E} (33,357 samples, 55.60%), Val = {B} (13,809 samples, 23.02%), Test = {D} (12,834 samples, 21.39%, strictly sequestered). All partitions have all 24 classes.
+- **Candidate Evaluation:** 5 model architectures evaluated with corrected 2-fold symmetrical full-coverage signer-grouped CV on Train (Fold 1: Train C+E, Val A; Fold 2: Train A+E, Val C; 0 signer overlap, 24/24 classes) and evaluated on unseen Signer B (Validation).
+- **Rejection Policy Enforcement:** No candidate met all 6 production thresholds simultaneously. No `sign_classifier.joblib` artifact was created, test set was kept pristine, and pipeline halted with status `BLOCKED_THRESHOLDS_UNMET`.
+- **Quality Gates:** All backend pytest tests passing, all frontend Vitest tests passing, 0 Ruff/Black/isort/Mypy errors, 0 ESLint/TypeScript errors.
+
+### Candidate Evaluation Summary Matrix:
+| Candidate | 2-Fold Grouped CV F1 (Train) | Val Macro F1 | Val Worst Recall | Val Brier | Latency Mean (p95) | Artifact Size | Thresholds Passed? |
+|:---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
+| **Target Thresholds** | — | $\ge 0.90$ | $\ge 0.80$ | $\le 0.15$ | $< 3.0\text{ ms}$ | $< 5.0\text{ ms}$ | $< 25.0\text{ MB}$ | **All 6 Req.** |
+| **Logistic Regression (V1 107-D)** | $0.8696 \pm 0.0066$ | $0.8884$ | $0.4932$ (T) | $0.1609$ | **0.92 ms** (1.64 ms) | **0.02 MB** | **NO** |
+| **Logistic Regression (V2 111-D)** | $0.8704 \pm 0.0063$ | $0.8885$ | $0.5107$ (T) | $0.1631$ | **1.07 ms** (1.76 ms) | **0.02 MB** | **NO** |
+| **Linear SVC (V1 107-D)** | $0.8659 \pm 0.0039$ | **0.9062** | $0.6161$ (R) | **0.1437** | 12.30 ms (13.76 ms) | **0.06 MB** | **NO** |
+| **Linear SVC (V2 111-D)** | $0.8686 \pm 0.0041$ | **0.9066** | $0.5631$ (R) | **0.1403** | 12.45 ms (13.92 ms) | **0.06 MB** | **NO** |
+| **SVC RBF (V2 111-D)** | $0.8237 \pm 0.0035$ | $0.8560$ | $0.1326$ (T) | $0.2136$ | 20.12 ms (22.45 ms) | 4.60 MB | **NO** |
+| **Random Forest (V2 111-D)** | $0.8233 \pm 0.0082$ | $0.8956$ | $0.2008$ (T) | $0.1655$ | 33.50 ms (45.10 ms) | 4.15 MB | **NO** |
+| **HistGradientBoosting (V2 111-D)** | $0.8292 \pm 0.0080$ | $0.8983$ | $0.3665$ (T) | $0.1631$ | 58.20 ms (79.40 ms) | 2.48 MB | **NO** |
+
+## 18. Stage 4 Delivery Details (Milestone 1: Temporal Data Contract & Ingestion)
+
+### What Stage 4 Milestone 1 Delivers
+- **Architecture & Infeasibility Analysis (`STAGE_04_TEMPORAL_ARCHITECTURE.md`):** Formal Milestone 0 finding documenting that Dataset A (`fingerspelling5`) lacks natural articulatory movement, coarticulation, and inter-sign transitions, rendering it unfeasible for training continuous temporal models without synthetic concatenation.
+- **Domain Layer (`domain/temporal/`):** Pure Python immutable domain models (`TemporalFrameState`, `TemporalSegmentType`, `SignerPartition`, `TemporalSegment`, `TemporalFrameInput`, `TemporalSequenceMetadata`, `TemporalSequence`, `SignerSplitDefinition`) and domain error hierarchy (`TemporalDomainError`, `TemporalMonotonicityError`, `TemporalSchemaInconsistencyError`, `TemporalSegmentBoundaryError`, `SignerSequestrationError`, `DuplicateSignerPartitionError`).
+- **Safety & Sequestration Invariants (`domain/temporal/validation.py`):** Strictly enforced monotonic timestamps/frame indices, uniform feature schema versions, boundary constraints, and complete cryptographic-grade isolation of sealed signers (Signer D).
+- **Application Services & Ports (`application/ports/temporal_dataset.py`, `application/services/`):** Clean port contracts (`TemporalDatasetReaderPort`, `TemporalSplitterPort`), `TemporalSplitService` verifying signer disjointness and blocking sealed signers, and `InspectTemporalDatasetService` calculating structural feasibility metrics.
+- **Infrastructure Adapter (`infrastructure/temporal/local_dataset_adapter.py`):** Production JSON filesystem adapter supporting single-sequence and multi-sequence manifests with domain validation and bidirectional serialization.
+- **Inspection CLI Tool (`scripts/inspect_temporal_dataset.py`):** CLI utility generating structured reports on frame rate, missing hand rate, interval distributions, transition pairs, and feasibility verdicts (`FEASIBLE_FOR_TEMPORAL_MODELING`, `UNFEASIBLE_MISSING_TRANSITIONS`). Includes `--synthetic-demo` mode for offline verification.
+- **Verification & Quality Assurance:** 21 new unit tests (208 total unit and integration tests passing across backend), 0 Ruff errors, 0 Black format errors, 0 Mypy strict errors. Stage 3 static recognition components and sequestered Signer D remain 100% untouched.
+
+## 19. Changelog
 
 - **Stage 4** — Milestone 8-G (Dataset C Expansion & Collection Readiness Planning): Established comprehensive operational readiness plan (cohort expansion, session independence, 11-category repertoire matrix, capture standards, four-tier semantic annotation workflow, repeated-sign invariants, rest-buffer comparison, leakage-safe evaluation design, failure protocols, operator checklists, and admission readiness checklist). Zero data collected, zero annotations created, manifest bit-for-bit preserved (606a1348...), Dataset C strictly UNADMITTED; M9 not authorized.
 - **Stage 4** — Milestone 8-F (Dataset C Collection Protocol & Multi-Tier Annotation Tooling): Implemented CollectionWorkflowService (11 M7 continuous categories, speed/pause tiers, Signer D exclusion, duplicate SHA-256 detection), DatasetCDispositionService (SES01 quarantine, SES02 reject, SES03 candidate proposals; decoupled safety-locked manifest mutation), SemanticAnnotationService (4-tier multi-pass annotation, K=24 static manual alphabet, consensus arbitration, Parquet export), and CLI inspection tools. 188 unit/integration/governance tests pass. Dataset C remains strictly UNADMITTED; manifest bit-for-bit preserved (606a1348...); M9 not authorized.
+- **Stage 4** — Milestone 8-E (Dataset C Governance Resolution & Expansion Plan): Formally approved and committed governance and expansion plan (tag: `stage4-m8-e`, commit: `db2f721c...`) defining explicit conditions for multi-tier annotation, disposition proposal generation, and non-blocking provisional consensus calibration.
+- **Stage 4** — Milestone 1 (Temporal Data Ingestion & Sequence Data Contract): Established immutable temporal domain entities, validation invariants, local filesystem adapters, signer split service with strict Signer D sequestration enforcement, and dataset inspection tooling with feasibility verdict reporting. All 21 new M1 tests passing; 208 total unit/integration tests passing. Zero model training performed. Git HEAD preserved.
+- **Stage 4** — Milestone 0 (Temporal Architecture & Data Feasibility Design): Authored `docs/STAGE_04_TEMPORAL_ARCHITECTURE.md` establishing dual-branch sliding window + CTC/Transducer temporal architecture, latency budget, transition class formulation ($K=24$ static + 1 transition + 1 blank = 26 logits), and dataset feasibility findings. Formally approved by Lead.
+- **Stage 3** — Feature Representation V2 & Controlled Ablation: Designed, implemented, and verified `GeometricFeatureExtractorV2` (111 features, schema v2.0.0) with 4 targeted invariant geometric descriptors ($d(4,5)$, $d(4,6)$, $d(4,10)$, and signed lateral crossing metric $f_{\text{crossing}}$) to address $T$ vs $A/S$ and $R$ vs $U/V$ cross-signer bottlenecks. All 137 unit/integration tests pass. Controlled V1 vs V2 ablation showed significant gains in tree models (HistGradientBoosting $T$ recall $+8.00\%$, Random Forest $R$ recall $+3.11\%$ to $89.76\%$, $U$ recall to $90.19\%$), but worst recall across all models remains below mandatory 70.0%/80.0% acceptance gate. Rejection policy enforced (`BLOCKED_THRESHOLDS_UNMET`). Sequestered Signer D remains untouched.
+- **Stage 3** — Candidate Model Training & Rejection Policy Enforcement: Full real dataset extraction (60,000 samples, 24 static letters, 5 signers) to Parquet; vocabulary-constrained signer-aware splits; methodological correction to 2-fold symmetrical signer-grouped CV eliminating signer leakage; evaluation of 5 candidate architectures; Rejection Policy enforced (`BLOCKED_THRESHOLDS_UNMET`) due to cross-signer generalization bottlenecks on visually similar letters (T, R) and ensemble inference latency.
 - **Stage 2** — Computer vision pipeline: hand-landmark domain model,
   normalization, and validation (pure Python, 28 real test passes);
   MediaPipe Tasks Vision adapter and OpenCV frame decoding (real

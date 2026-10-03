@@ -20,6 +20,10 @@ class ModelLoadError(ApplicationError):
     """
 
 
+class IncompatibleModelError(ModelLoadError):
+    """A model artifact version or feature schema does not match the runtime."""
+
+
 class FrameDecodingError(ApplicationError):
     """Raw frame bytes could not be decoded into an image."""
 
@@ -28,3 +32,15 @@ class HandDetectionFailedError(ApplicationError):
     """The detection call itself failed (distinct from "no hand found",
     which is a valid, non-error result - see HandDetectionResult).
     """
+
+
+class InferenceError(ApplicationError):
+    """A model inference operation failed computationally."""
+
+
+class SessionError(ApplicationError):
+    """Base class for real-time translation session errors."""
+
+
+class InvalidSessionStateError(SessionError):
+    """Raised when an operation is performed on an invalid or closed session."""
