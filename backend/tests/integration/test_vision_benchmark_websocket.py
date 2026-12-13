@@ -13,6 +13,8 @@ model-file-dependent behavior is covered separately in
 tests/unit/infrastructure/vision/test_mediapipe_hand_landmarker.py.
 """
 
+from pathlib import Path
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -21,7 +23,7 @@ from asl_translator.config import Settings, get_settings
 
 
 @pytest.fixture
-def client(tmp_path) -> TestClient:
+def client(tmp_path: Path) -> TestClient:
     """A TestClient with hand_landmarker_model_path pointed at a path
     that does not exist, so connection-time ModelLoadError handling
     (the one path this test suite CAN exercise without a real model

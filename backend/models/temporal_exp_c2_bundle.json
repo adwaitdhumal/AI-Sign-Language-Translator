@@ -1,0 +1,9 @@
+{
+  "artifact_path": "temporal_exp_c2_bundle.pt",
+  "sha256": "9075adf7d948abf0746cdda9d5df08cc7f14b4a9de908efc088ddf2260a92a1c",
+  "model_type": "gru",
+  "expected_window_size": 12,
+  "expected_feature_dim": 63,
+  "num_classes": 24,
+  "metadata": {}
+}

@@ -44,3 +44,4 @@ class SessionError(ApplicationError):
 
 class InvalidSessionStateError(SessionError):
     """Raised when an operation is performed on an invalid or closed session."""
+

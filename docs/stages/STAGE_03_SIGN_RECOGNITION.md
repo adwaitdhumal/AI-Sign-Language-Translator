@@ -191,22 +191,39 @@ To ensure the classification model learns a single unified representation per si
 
 ---
 
-## 8. Dataset Split Strategy
+## 8. Dataset Split & Cross-Validation Strategy
 
 To guarantee realistic generalization and prevent data leakage:
 
-1. **Signer-Aware / Stratified Split:**
-   - If signer IDs are available: Grouped split by `signer_id` (e.g. Signers 1 & 2 in train/val, Signer 3 strictly in test).
-   - If single-source dataset: Stratified split by class label.
-2. **Partition Ratios:**
-   - **Training Set:** 70%
-   - **Validation Set:** 15%
-   - **Test Set:** 15%
-3. **Isolation Rule:**
-   - The test set is sequestered immediately upon data ingestion.
+1. **Signer-Aware Split:**
+   - Signer-aware partitioning is strictly mandatory whenever `signer_id` is present.
+   - For the Pugeault & Bowden benchmark (5 signers A, B, C, D, E), the **Vocabulary-Constrained Signer-Aware Split (Option A)** partitions full-coverage signers (A, B, C, D) and partial-coverage signer (E) as follows:
+     - **Training Set (3 signers):** Signers `A`, `C`, `E` ($33,357$ samples, $55.60\%$).
+     - **Validation Set (1 signer):** Signer `B` ($13,809$ samples, $23.02\%$).
+     - **Test Set (1 signer):** Signer `D` ($12,834$ samples, $21.39\%$).
+   - All three partitions contain all 24 classes with zero signer overlap:
+     $$\text{Train} \cap \text{Val} = \emptyset, \quad \text{Train} \cap \text{Test} = \emptyset, \quad \text{Val} \cap \text{Test} = \emptyset$$
+
+2. **Isolation Rule:**
+   - The test set (Signer D) is sequestered immediately upon data ingestion.
    - All feature scaling parameters (e.g., mean and variance from `StandardScaler`) are computed strictly from the training partition and applied to validation/test partitions.
-   - Hyperparameter optimization and model selection utilize 5-fold Stratified Cross-Validation on the training partition only.
-   - The test partition is evaluated exactly once for final model verification.
+   - The test partition is evaluated exactly once for final model verification after all gates pass.
+
+3. **Methodological Revision: Signer-Independent Grouped Cross-Validation (Proposal A):**
+   - *Previous Requirement:* 5-fold Stratified Cross-Validation on the training partition.
+   - *Leakage Discovery & Rationale for Change:* Standard `StratifiedKFold` splits samples purely based on class labels, completely ignoring signer identity. Because the training partition contains 3 signers (`A`, `C`, `E`), 5-fold StratifiedKFold placed $\sim 80\%$ of each signer's frames into the train fold and $\sim 20\%$ into the validation fold of every fold (100% signer overlap). This caused severe signer identity leakage within CV, artificially inflating CV F1 scores ($>0.99$) and masking cross-signer generalization bottlenecks.
+   - *Mathematical & Dataset Constraints:*
+     - 5-fold signer-grouped CV is mathematically impossible because the training partition contains only 3 independent signers (`GroupKFold` cannot create 5 folds from 3 groups).
+     - Full-coverage training signers `A` ($12,469$ samples) and `C` ($13,212$ samples) contain all 24 classes.
+     - Partial-coverage training signer `E` ($7,676$ samples) contains only 15 classes (letters `A`–`P` excl. `J`; missing 9 classes `Q` through `Y`). Evaluating Signer `E` as a validation fold would cause missing-class evaluation anomalies and divide-by-zero errors in 24-class Macro F1 calculation.
+   - *Approved Specification Policy (Proposal A — 2-Fold Symmetrical Signer-Grouped CV):*
+     - **Fold 1:** Train on Signers `C` + `E` ($20,888$ samples, all 24 classes); Validate on Signer `A` ($12,469$ samples, all 24 classes).
+     - **Fold 2:** Train on Signers `A` + `E` ($20,145$ samples, all 24 classes); Validate on Signer `C` ($13,212$ samples, all 24 classes).
+     - **Guarantees:**
+       - **Zero Signer Overlap:** In every fold, the validation signer does not appear in the training fold ($\text{Train}_{\text{fold}} \cap \text{Val}_{\text{fold}} = \emptyset$).
+       - **100% Class Representation:** Every training fold and every validation fold contains all 24 classes.
+       - **Signer E as Pure Training Augmentation:** Partial-coverage Signer E contributes 7,676 samples of training diversity in both folds without introducing missing-class distortion into validation scoring.
+       - **True Generalization Metric:** Yields an honest, un-leaked measure of cross-signer generalization before evaluating the unseen outer validation signer (Signer B).
 
 ---
 
@@ -239,11 +256,11 @@ Four distinct classical machine learning algorithms from `scikit-learn` are eval
 
 ## 10. Model Selection Methodology
 
-The final production model is selected through a rigorous multi-criteria decision matrix evaluated on 5-fold cross-validation:
+The final production model is selected through a rigorous multi-criteria decision matrix evaluated on the approved signer-independent cross-validation (Section 8.3) and out-of-distribution validation partition:
 
 | Criterion | Weight | Threshold Requirement |
 |---|---|---|
-| **Macro F1-Score** | 40% | $\ge 0.90$ cross-validation macro F1 |
+| **Macro F1-Score** | 40% | $\ge 0.90$ validation macro F1 |
 | **Inference Latency** | 25% | Mean $< 3.0\text{ ms}$, p95 $< 5.0\text{ ms}$ on single CPU core |
 | **Worst-Case Class Recall** | 20% | No single class recall $< 0.80$ |
 | **Model Artifact Size** | 10% | Serialized bundle $< 25\text{ MB}$ |

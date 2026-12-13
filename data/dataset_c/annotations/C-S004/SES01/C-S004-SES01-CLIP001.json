@@ -1,0 +1,124 @@
+{
+  "clip_id": "C-S004-SES01-CLIP001",
+  "lexical_target": "[UNVERIFIED_PILOT_SEQUENCE]",
+  "nominal_fps": 30.0,
+  "ordered_sign_ids": [
+    "sign_0001",
+    "sign_0002"
+  ],
+  "ordered_sign_labels": [
+    "[UNASSIGNED]",
+    "[UNASSIGNED]"
+  ],
+  "provenance": {
+    "audit_pass_stage": "PASS_2_AUDITED",
+    "created_at_utc": "2026-09-20T21:45:00Z",
+    "git_commit_sha": "b058f8c17d90ad70dcbbc3f89699b185501aae86",
+    "primary_annotator_id": "annotator_02",
+    "revisions": [
+      {
+        "delta_summary": "Refined sign 1 boundaries: onset at velocity stabilization (frame 25, +1f), offset at pulse dip inflection (frame 45, -1f)",
+        "new_state": "start_frame=25, end_frame=45",
+        "previous_state": "start_frame=24, end_frame=46",
+        "rationale": "Kinematic velocity curves confirm hold stabilization at frames 25-45, with downward pulse commencing at frame 46.",
+        "reviewer_id": "annotator_02",
+        "revision_id": "rev_0001",
+        "timestamp_utc": "2026-09-20T21:45:00Z"
+      },
+      {
+        "delta_summary": "Refined sign 2 boundaries: onset at full rebound stabilization (frame 76, +1f), offset prior to egress inflection (frame 105, -1f)",
+        "new_state": "start_frame=76, end_frame=105",
+        "previous_state": "start_frame=75, end_frame=106",
+        "rationale": "Kinematic velocity curves confirm hold stabilization at frames 76-105, with exit release commencing at frame 106.",
+        "reviewer_id": "annotator_02",
+        "revision_id": "rev_0002",
+        "timestamp_utc": "2026-09-20T21:45:00Z"
+      }
+    ],
+    "schema_version": "1.1.0",
+    "source_clip_id": "C-S004-SES01-CLIP001",
+    "source_clip_sha256": "c1e399775b630081b00247ab559eac7328b63ecf8e6464b8e8850f5d5b8481e0"
+  },
+  "sequence_id": "C-S004-SES01-CLIP001",
+  "session_id": "SES01",
+  "sign_events": [
+    {
+      "annotation_source": "INDEPENDENT_AUDIT",
+      "clip_id": "C-S004-SES01-CLIP001",
+      "end_frame": 45,
+      "end_timestamp_ms": 1500.0,
+      "hold_duration_ms": 700.0,
+      "label": "[UNASSIGNED]",
+      "qc_status": "VERIFIED_CONSENSUS",
+      "sign_id": "sign_0001",
+      "start_frame": 25,
+      "start_timestamp_ms": 833.33
+    },
+    {
+      "annotation_source": "INDEPENDENT_AUDIT",
+      "clip_id": "C-S004-SES01-CLIP001",
+      "end_frame": 105,
+      "end_timestamp_ms": 3500.0,
+      "hold_duration_ms": 1000.0,
+      "label": "[UNASSIGNED]",
+      "qc_status": "VERIFIED_CONSENSUS",
+      "sign_id": "sign_0002",
+      "start_frame": 76,
+      "start_timestamp_ms": 2533.33
+    }
+  ],
+  "signer_id": "C-S004",
+  "total_duration_ms": 4033.3333333333335,
+  "total_frames": 121,
+  "transitions": [
+    {
+      "clip_id": "C-S004-SES01-CLIP001",
+      "duration_ms": 166.67,
+      "end_frame": 24,
+      "end_timestamp_ms": 800.0,
+      "preceding_label": null,
+      "preceding_sign_id": null,
+      "review_metadata": null,
+      "start_frame": 20,
+      "start_timestamp_ms": 666.67,
+      "succeeding_label": "[UNASSIGNED]",
+      "succeeding_sign_id": "sign_0001",
+      "transition_id": "trans_0001",
+      "transition_qc_state": "VALID",
+      "transition_type": "ENTRY_FROM_REST"
+    },
+    {
+      "clip_id": "C-S004-SES01-CLIP001",
+      "duration_ms": 1000.0,
+      "end_frame": 75,
+      "end_timestamp_ms": 2500.0,
+      "preceding_label": "[UNASSIGNED]",
+      "preceding_sign_id": "sign_0001",
+      "review_metadata": null,
+      "start_frame": 46,
+      "start_timestamp_ms": 1533.33,
+      "succeeding_label": "[UNASSIGNED]",
+      "succeeding_sign_id": "sign_0002",
+      "transition_id": "trans_0002",
+      "transition_qc_state": "VALID",
+      "transition_type": "REPEATED_SIGN_PULSE"
+    },
+    {
+      "clip_id": "C-S004-SES01-CLIP001",
+      "duration_ms": 333.33,
+      "end_frame": 115,
+      "end_timestamp_ms": 3833.33,
+      "preceding_label": "[UNASSIGNED]",
+      "preceding_sign_id": "sign_0002",
+      "review_metadata": null,
+      "start_frame": 106,
+      "start_timestamp_ms": 3533.33,
+      "succeeding_label": null,
+      "succeeding_sign_id": null,
+      "transition_id": "trans_0003",
+      "transition_qc_state": "VALID",
+      "transition_type": "EXIT_TO_REST"
+    }
+  ],
+  "video_sha256": "c1e399775b630081b00247ab559eac7328b63ecf8e6464b8e8850f5d5b8481e0"
+}

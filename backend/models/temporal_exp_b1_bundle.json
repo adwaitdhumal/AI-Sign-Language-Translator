@@ -1,0 +1,9 @@
+{
+  "artifact_path": "temporal_exp_b1_bundle.pt",
+  "sha256": "3539a0e8880f5053ca6cc952f86fba06be8c74eb1b1388f846669b8dab9249fd",
+  "model_type": "tcn",
+  "expected_window_size": 12,
+  "expected_feature_dim": 111,
+  "num_classes": 24,
+  "metadata": {}
+}

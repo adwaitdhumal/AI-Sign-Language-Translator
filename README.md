@@ -3,12 +3,15 @@
 A real-time AI Sign Language Translator: camera → hand detection → landmarks
 → sign recognition → translation → text → speech.
 
-**Current status: Stage 3 of 6 - Static Sign & Fingerspelling Recognition (Specification Review Gate).**
+**Current status: Stage 3 of 6 - Static Sign & Fingerspelling Recognition (Review Gate: Candidate Evaluation Complete — Rejection Policy Enforced).**
 Stage 1 (Foundation + Architecture) and Stage 2 (Computer Vision Pipeline) are approved.
-Stage 2 established client-side landmark extraction with WebSocket transport based on empirical
-benchmarking. The formal Stage 3 specification has been established at
-`docs/stages/STAGE_03_SIGN_RECOGNITION.md`. Implementation is pending specification review and approval.
-See `docs/PROJECT_MASTER.md` and `docs/architecture.md` for architecture details.
+Stage 3 implementation (recognition domain, 107-D geometric feature extractor, WebSocket
+`/ws/recognition`, frontend badge, offline dataset ingestion, and candidate model training) is complete.
+The full 60,000-sample Pugeault & Bowden real dataset was extracted and partitioned using a
+vocabulary-constrained signer-aware split. Five candidate model families were evaluated; none
+satisfied all six mandatory production criteria simultaneously. Per the Stage 3 Rejection Policy,
+no production model artifact was promoted and the pipeline halted at `BLOCKED_THRESHOLDS_UNMET`.
+See `docs/PROJECT_MASTER.md` and `docs/STAGE_03_ENGINEERING_REPORT.md` for full metrics and architecture details.
 
 **Recognition scope (once built, Stages 3+): static signs and fingerspelling
 only.** Dynamic/motion-based signs require temporal modeling that is not

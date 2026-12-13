@@ -1,0 +1,117 @@
+{
+  "clip_id": "C-S001-SES03-CLIP003",
+  "lexical_target": "[UNVERIFIED_PILOT_SEQUENCE]",
+  "nominal_fps": 30.0,
+  "ordered_sign_ids": [
+    "sign_0001",
+    "sign_0002"
+  ],
+  "ordered_sign_labels": [
+    "[UNASSIGNED]",
+    "[UNASSIGNED]"
+  ],
+  "provenance": {
+    "audit_pass_stage": "PASS_2_AUDITED",
+    "created_at_utc": "2026-09-19T13:40:00Z",
+    "git_commit_sha": "163ac605911d4f4c9a3be68d92e2507c1149d2ff",
+    "primary_annotator_id": "annotator_02",
+    "revisions": [
+      {
+        "delta_summary": "+1 frame (+33.3ms)",
+        "new_state": "end_frame=32",
+        "previous_state": "end_frame=31",
+        "rationale": "Hand hold posture sustained until frame 32 before motion pause onset.",
+        "reviewer_id": "annotator_02",
+        "revision_id": "rev_0001",
+        "timestamp_utc": "2026-09-19T13:40:00Z"
+      }
+    ],
+    "schema_version": "1.1.0",
+    "source_clip_id": "C-S001-SES03-CLIP003",
+    "source_clip_sha256": "5f83ff6bb55907f6e1354e9b046665faae6ecd3e39fae684e996747357e702b1"
+  },
+  "sequence_id": "C-S001-SES03-CLIP003",
+  "session_id": "SES03",
+  "sign_events": [
+    {
+      "annotation_source": "INDEPENDENT_AUDIT",
+      "clip_id": "C-S001-SES03-CLIP003",
+      "end_frame": 32,
+      "end_timestamp_ms": 1066.67,
+      "hold_duration_ms": 400.0,
+      "label": "[UNASSIGNED]",
+      "qc_status": "VERIFIED_CONSENSUS",
+      "sign_id": "sign_0001",
+      "start_frame": 20,
+      "start_timestamp_ms": 666.67
+    },
+    {
+      "annotation_source": "INDEPENDENT_AUDIT",
+      "clip_id": "C-S001-SES03-CLIP003",
+      "end_frame": 67,
+      "end_timestamp_ms": 2233.33,
+      "hold_duration_ms": 766.67,
+      "label": "[UNASSIGNED]",
+      "qc_status": "VERIFIED_CONSENSUS",
+      "sign_id": "sign_0002",
+      "start_frame": 44,
+      "start_timestamp_ms": 1466.67
+    }
+  ],
+  "signer_id": "C-S001",
+  "total_duration_ms": 2933.0,
+  "total_frames": 88,
+  "transitions": [
+    {
+      "clip_id": "C-S001-SES03-CLIP003",
+      "duration_ms": 133.33,
+      "end_frame": 19,
+      "end_timestamp_ms": 633.33,
+      "preceding_label": null,
+      "preceding_sign_id": null,
+      "review_metadata": null,
+      "start_frame": 15,
+      "start_timestamp_ms": 500.0,
+      "succeeding_label": "[UNASSIGNED]",
+      "succeeding_sign_id": "sign_0001",
+      "transition_id": "trans_0001",
+      "transition_qc_state": "VALID",
+      "transition_type": "ENTRY_FROM_REST"
+    },
+    {
+      "clip_id": "C-S001-SES03-CLIP003",
+      "duration_ms": 333.33,
+      "end_frame": 43,
+      "end_timestamp_ms": 1433.33,
+      "preceding_label": "[UNASSIGNED]",
+      "preceding_sign_id": "sign_0001",
+      "review_metadata": {
+        "secondary_interpretation": "INTER_SIGN"
+      },
+      "start_frame": 33,
+      "start_timestamp_ms": 1100.0,
+      "succeeding_label": "[UNASSIGNED]",
+      "succeeding_sign_id": "sign_0002",
+      "transition_id": "trans_0002",
+      "transition_qc_state": "VALID",
+      "transition_type": "COGNITIVE_PAUSE"
+    },
+    {
+      "clip_id": "C-S001-SES03-CLIP003",
+      "duration_ms": 166.67,
+      "end_frame": 73,
+      "end_timestamp_ms": 2433.33,
+      "preceding_label": "[UNASSIGNED]",
+      "preceding_sign_id": "sign_0002",
+      "review_metadata": null,
+      "start_frame": 68,
+      "start_timestamp_ms": 2266.67,
+      "succeeding_label": null,
+      "succeeding_sign_id": null,
+      "transition_id": "trans_0003",
+      "transition_qc_state": "VALID",
+      "transition_type": "EXIT_TO_REST"
+    }
+  ],
+  "video_sha256": "5f83ff6bb55907f6e1354e9b046665faae6ecd3e39fae684e996747357e702b1"
+}

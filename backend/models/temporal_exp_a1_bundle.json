@@ -1,0 +1,9 @@
+{
+  "artifact_path": "temporal_exp_a1_bundle.pt",
+  "sha256": "21417f34e5ec937d961ec3838e77b8520aa64fbcd056e74d628c112472f6f223",
+  "model_type": "mlp",
+  "expected_window_size": 12,
+  "expected_feature_dim": 111,
+  "num_classes": 24,
+  "metadata": {}
+}

@@ -3,6 +3,8 @@ import { useCameraStream } from "@/features/camera/useCameraStream";
 import { useHandLandmarkDetection } from "@/features/camera/useHandLandmarkDetection";
 import { LandmarkOverlay } from "@/features/camera/LandmarkOverlay";
 import type { VisionState } from "@/features/camera/types";
+import { SignRecognitionBadge } from "@/features/recognition/SignRecognitionBadge";
+import { useSignRecognition } from "@/features/recognition/useSignRecognition";
 
 const STATE_LABELS: Record<VisionState, string> = {
   idle: "Idle",
@@ -15,11 +17,9 @@ const STATE_LABELS: Record<VisionState, string> = {
 };
 
 /**
- * Stage 2 demonstration UI (Part 12): camera permission/preview,
- * active/no-hand/hand-detected/processing/error states, and a basic
- * landmark overlay. Intentionally restrained - the polished, AI-
- * state-driven visual language from the Stage 1 design system
- * proposal is Stage 5 work.
+ * Stage 2 demonstration UI (Part 12) + Stage 3 Sign Recognition overlay:
+ * camera permission/preview, active/no-hand/hand-detected/processing/error states,
+ * landmark overlay, and live recognized sign badges.
  */
 export function CameraPreview() {
   const { videoRef, state: cameraState, errorMessage: cameraError, start, stop } =
@@ -30,6 +30,15 @@ export function CameraPreview() {
     lastResult,
     errorMessage: detectionError,
   } = useHandLandmarkDetection(videoRef, cameraIsActive);
+
+  const {
+    prediction,
+    processingMs,
+    isConnected: isRecognitionConnected,
+  } = useSignRecognition({
+    active: cameraIsActive,
+    handLandmarkerResult: lastResult,
+  });
 
   useEffect(() => () => stop(), [stop]);
 
@@ -53,6 +62,14 @@ export function CameraPreview() {
           </div>
         )}
       </div>
+
+      {cameraIsActive && (
+        <SignRecognitionBadge
+          prediction={prediction}
+          processingMs={processingMs}
+          isConnected={isRecognitionConnected}
+        />
+      )}
 
       <div className="flex items-center gap-3">
         <span
